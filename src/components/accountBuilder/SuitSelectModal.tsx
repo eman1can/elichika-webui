@@ -1,26 +1,46 @@
 import { useState } from 'react';
 import CardSelect from './CardSelect';
 import { SuitThumbnail } from './Thumbnail';
-import type { SuitEntry, ModalConfig } from './types';
+import type {SuitEntry, ModalConfig} from './types';
+import {callBuilder} from "./builderApi.ts";
+import {unfoldSelected} from "./utils";
 
-interface CostumeSelectModalProps {
-    config: ModalConfig & { kind: 'costume' };
-    costumes: SuitEntry[];
+interface SuitSelectModalProps {
+    config: ModalConfig & { kind: 'suit' };
+    suits: SuitEntry[];
     onClose: (cancel: boolean) => void;
+    onApply: () => void;
 }
 
-export default function CostumeSelectModal({ config, costumes, onClose }: CostumeSelectModalProps) {
+function removeDisabled(suits: SuitEntry[], selectedSuits: number[]): number[] {
+    return selectedSuits.filter(id => {
+        const c = suits.find(c => c.suit_id === id);
+        return c !== undefined && c.owned === false;
+    });
+}
+
+export default function SuitSelectModal({ config, suits, onApply, onClose }: SuitSelectModalProps) {
     const [selected, setSelected] = useState<string | null>(null);
 
     return (
         <CardSelect
             config={config}
-            items={costumes}
+            items={suits}
             selected={selected}
             onSelect={setSelected}
             onClose={onClose}
+            onApply={onApply}
+            post={async (amount: number) => {
+                const toUnlock = removeDisabled(suits, unfoldSelected(suits, selected, 'suit_id'));
+                if (toUnlock.length > 0) {
+                    await callBuilder(config.endpoint, {
+                        [`${config.kind}_master_ids`]: toUnlock,
+                        amount
+                    });
+                }
+            }}
             renderItems={memberId =>
-                costumes
+                suits
                     .filter(c => c.member_id === memberId)
                     .sort((a, b) => a.suit_id - b.suit_id)
                     .map(c => (

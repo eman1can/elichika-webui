@@ -17,13 +17,15 @@ interface ThumbnailProps {
     rarity?: number | null;
     /** grade >= 0: owned (shows ★N / MAX badge). grade -1 or absent: not owned (no badge). */
     grade?: number | null;
+    /** lovel level for members: shows a heart badge with the love level, but only if > 0. */
+    loveLevel?: number | null;
     /** When true the thumbnail is greyed out and clicks are ignored */
     disabled?: boolean;
 }
 
 const RARITY_FRAMES = new Set([10, 20, 30]);
 
-export function Thumbnail({ src, name, selected, onSelect, rarity, grade, disabled }: ThumbnailProps) {
+export function Thumbnail({ src, name, selected, onSelect, rarity, grade, loveLevel, disabled }: ThumbnailProps) {
     const frameUrl = rarity != null && RARITY_FRAMES.has(rarity) ? `/${rarity}.png` : null;
     const isOwned  = grade != null && grade >= 0;
 
@@ -96,6 +98,33 @@ export function Thumbnail({ src, name, selected, onSelect, rarity, grade, disabl
                             {grade! >= 5 ? 'MAX' : `★${grade}`}
                         </Box>
                     )}
+
+                    {/* Love level badge for members — only shown when loveLevel > 0 */}
+                    {loveLevel != null && loveLevel > 0 && (
+                        <Box sx={{
+                            position: 'absolute',
+                            bottom: 3,
+                            right: 3,
+                            width: '22px',
+                            height: '22px',
+                            pointerEvents: 'none',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}>
+                            <Box sx={{ position: 'absolute', fontSize: '22px', lineHeight: 1 }}>❤️</Box>
+                            <Box sx={{
+                                position: 'relative',
+                                color: 'white',
+                                fontSize: '0.65rem',
+                                fontWeight: 'bold',
+                                lineHeight: 1,
+                                mt: '1px',
+                            }}>
+                                {loveLevel}
+                            </Box>
+                        </Box>
+                    )}
                 </Box>
 
                 <Typography noWrap variant="caption" align="center" sx={{ width: '100%', fontSize: '0.65rem' }}>
@@ -116,12 +145,19 @@ interface SelectProps<T> {
 }
 
 export function MemberThumbnail({ item, selected, onSelect, disabled }: SelectProps<MemberEntry>) {
-    const src = item.card_id ? `webui/item/image?type=3&id=${item.card_id}` : undefined;
-    return <Thumbnail src={src} name={item.member_name} selected={selected} onSelect={onSelect} disabled={disabled} />;
+    const src = item.member_id ? `webui/image?image_asset_path=${encodeURIComponent(item.image_asset_path)}` : undefined;
+    return <Thumbnail
+        src={src}
+        name={item.member_name}
+        selected={selected}
+        onSelect={onSelect}
+        disabled={disabled}
+        loveLevel={item.love_level}
+    />;
 }
 
 export function CardThumbnail({ item, selected, onSelect, disabled }: SelectProps<CardEntry>) {
-    const src = item.card_id ? `webui/item/image?type=3&id=${item.card_id}` : undefined;
+    const src = item.card_id ? `webui/image?image_asset_path=${encodeURIComponent(item.image_asset_path)}` : undefined;
     return (
         <Thumbnail
             src={src}
@@ -136,7 +172,7 @@ export function CardThumbnail({ item, selected, onSelect, disabled }: SelectProp
 }
 
 export function SuitThumbnail({ item, selected, onSelect, disabled }: SelectProps<SuitEntry>) {
-    const src = item.suit_id ? `webui/item/image?type=7&id=${item.suit_id}` : undefined;
+    const src = item.suit_id ? `webui/image?image_asset_path=${encodeURIComponent(item.image_asset_path)}` : undefined;
     return <Thumbnail src={src} name={item.suit_name} selected={selected} onSelect={onSelect} disabled={disabled} />;
 }
 
@@ -149,7 +185,7 @@ interface BackgroundThumbnailProps {
 }
 
 export function BackgroundThumbnail({ item, selected, onSelect }: BackgroundThumbnailProps) {
-    const src = `webui/item/image?type=26&id=${item.id}`;
+    const src = `webui/image?image_asset_path=${encodeURIComponent(item.image_asset_path)}`;
     return (
         <Thumbnail
             src={src}

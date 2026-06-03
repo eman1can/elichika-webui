@@ -10,14 +10,16 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import NumberField from '../NumberField';
 import { callBuilder } from './builderApi';
-import type { ModalConfig } from './types';
+import type {ModalConfig, UserInfo} from './types';
 
 interface AmountModalProps {
     config: ModalConfig & { kind: 'amount' };
     onClose: (cancel: boolean) => void;
+    onApply: () => void;
+    userInfo: UserInfo | null;
 }
 
-export default function AmountModal({ config, onClose }: AmountModalProps) {
+export default function AmountModal({ userInfo, config, onClose, onApply }: AmountModalProps) {
     const [amount, setAmount] = useState(config.min);
     const [loading, setLoading] = useState<'apply' | 'confirm' | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -36,10 +38,13 @@ export default function AmountModal({ config, onClose }: AmountModalProps) {
         try {
             await callBuilder(config.endpoint, {
                 ...config.extraFields,
-                [config.amountKey]: String(amount),
+                amount,
             });
             if (mode === 'confirm') onClose(false);
-            else setApplied(true);
+            else {
+                setApplied(true);
+                onApply();
+            }
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Error');
         } finally {
@@ -48,17 +53,19 @@ export default function AmountModal({ config, onClose }: AmountModalProps) {
     };
 
     const busy = loading !== null;
+    const current = userInfo ? userInfo[config.amountKey as keyof UserInfo] as number : 0;
 
     return (
         <Dialog open onClose={() => onClose(true)} maxWidth="xs" fullWidth>
-            <DialogTitle color="text.primary">{config.title}</DialogTitle>
+            <DialogTitle sx={{ color: 'text.primary' }}>{config.title}</DialogTitle>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
-                <Typography variant="body2" color="text.secondary">{config.description}</Typography>
+                <Typography variant="body1" color="text.secondary">{config.description}</Typography>
+                <Typography variant="body2" color="text.secondary">Currently Held: {current}</Typography>
                 <NumberField
                     label="Amount"
                     value={amount}
                     min={config.min}
-                    max={config.max}
+                    max={config.max - current}
                     onValueChange={v => setAmount(v ?? config.min)}
                 />
                 {error && <Alert severity="error">{error}</Alert>}

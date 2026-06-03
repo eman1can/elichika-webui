@@ -7,15 +7,17 @@ import type { ReactNode } from 'react';
 
 interface ActionButtonProps {
     icon: ReactNode;
+    disabled?: boolean;
     label: string;
     onClick: () => void;
 }
 
-export default function ActionButton({ icon, label, onClick }: ActionButtonProps) {
+export default function ActionButton({ icon, label, disabled, onClick }: ActionButtonProps) {
     return (
         <Tooltip title={label} placement="top">
             <Card sx={{ width: 120, flexShrink: 0 }} elevation={2}>
                 <CardActionArea
+                    disabled={disabled}
                     onClick={onClick}
                     sx={{
                         p: 1.5,

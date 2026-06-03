@@ -42,7 +42,6 @@ export default function LoginPage() {
     const [mode, setMode] = useState<Mode>('user');
     useEffect(() => {
         const last = location.state?.from?.pathname ?? '/user';
-        console.log('From location', )
         setMode(last.slice(1))
     }, [location]);
 
@@ -57,8 +56,8 @@ export default function LoginPage() {
     useEffect(() => {
         fetch(`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/user/list_accounts`)
             .then(r => r.json())
-            .then((data: { accounts: AccountInfo[] }) => {
-                const list = data.accounts ?? [];
+            .then((data: AccountInfo[]) => {
+                const list = data ?? [];
                 setAccounts(list);
                 if (list.length > 0 && userId === -1) {
                     setUserId(list[0].user_id);
@@ -130,7 +129,7 @@ export default function LoginPage() {
             }}
         >
             <Paper elevation={3} sx={{p: 4, width: '50%', display: 'flex', flexDirection: 'column', gap: 3}}>
-                <Typography variant="h5" align="center" fontWeight="bold">
+                <Typography variant="h5" align="center" sx={{ fontWeight: 'bold' }}>
                     Elichika WebUI
                 </Typography>
 
@@ -176,16 +175,15 @@ export default function LoginPage() {
                             )}
                             {accounts.map(a => (
                                 <MenuItem key={a.user_id} value={a.user_id}>
-                                    <Stack direction="row" alignItems="center" justifyContent="space-between">
+                                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
                                         <img
                                             style={{maxWidth: '25%', maxHeight: '75px'}}
-                                            alt={`${a.recommend_card_master_id} image`}
-                                            src={`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/item/image?type=3&id=${a.recommend_card_master_id}`}
+                                            alt={`${a.image_asset_path} image`}
+                                            src={`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/image?image_asset_path=${encodeURIComponent(a.image_asset_path)}`}
                                         />
-                                        <Stack direction="column" alignItems="flex-start" justifyContent="center"
-                                               sx={{ml: 2, width: '75%'}}>
+                                        <Stack direction="column" sx={{ml: 2, width: '75%', alignItems: 'center', justifyContent: 'space-between'}}>
                                             <Typography
-                                                color="text.primary">{a.user_id} - {a.name.dot_under_text}</Typography>
+                                                color="text.primary">{a.user_id} - {a.name}</Typography>
                                             <Typography>Rank: {a.rank} - Exp: {a.exp}</Typography>
                                             <Typography variant="subtitle2" color="text.secondary" sx={{mr: 1}}>
                                                 Last Login: {new Date(a.last_login_at * 1000).toLocaleDateString()}
@@ -198,16 +196,16 @@ export default function LoginPage() {
                     </FormControl>
                 )}
                 {auth[mode] && mode === 'user' && (
-                    <Stack direction="row" alignItems="center" justifyContent="space-between">
+                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
                         <img
                             style={{maxWidth: '25%', maxHeight: '75px'}}
-                            alt={`${auth[mode].user?.recommend_card_master_id} image`}
-                            src={`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/item/image?type=3&id=${auth[mode].user?.recommend_card_master_id}`}
+                            alt={`${auth[mode].user?.image_asset_path} image`}
+                            src={`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/image?image_asset_path=${encodeURIComponent(auth[mode].user?.image_asset_path ?? '')}`}
                         />
-                        <Stack direction="column" alignItems="flex-start" justifyContent="center"
-                               sx={{ml: 2, width: '75%'}}>
+                        <Stack direction="column"
+                               sx={{ml: 2, width: '75%', alignItems: 'flex-start', justifyContent: 'center' }}>
                             <Typography
-                                color="text.primary">{auth[mode].user?.user_id} - {auth[mode].user?.name.dot_under_text}</Typography>
+                                color="text.primary">{auth[mode].user?.user_id} - {auth[mode].user?.name}</Typography>
                             <Typography>Rank: {auth[mode].user?.rank} - Exp: {auth[mode].user?.exp}</Typography>
                             <Typography variant="subtitle2" color="text.secondary" sx={{mr: 1}}>
                                 Last Login: {new Date((auth[mode].user?.last_login_at ?? 0) * 1000).toLocaleDateString()}
@@ -226,7 +224,7 @@ export default function LoginPage() {
                             if (e.key === 'Enter' && canSubmit) handleSubmit();
                         }}
                         fullWidth
-                        helperText={mode === 'user' ? undefined : 'Default is empty — just click Login.'}
+                        helperText={mode === 'user' ? 'For accounts with no password, just click Login.' : 'Default is empty — just click Login.'}
                         autoComplete="current-password"
                     />
                 )}

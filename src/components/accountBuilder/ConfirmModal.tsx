@@ -16,9 +16,10 @@ import type { ModalConfig } from './types';
 interface ConfirmModalProps {
     config: ModalConfig & { kind: 'confirm' };
     onClose: (cancel: boolean) => void;
+    onApply: () => void;
 }
 
-export default function ConfirmModal({ config, onClose }: ConfirmModalProps) {
+export default function ConfirmModal({ config, onClose, onApply }: ConfirmModalProps) {
     const [checked, setChecked] = useState(false);
     const [loading, setLoading] = useState<'apply' | 'confirm' | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -43,7 +44,10 @@ export default function ConfirmModal({ config, onClose }: ConfirmModalProps) {
                 : (config.extraFields ?? {});
             await callBuilder(config.endpoint, extra);
             if (mode === 'confirm') onClose(false);
-            else setApplied(true);
+            else {
+                setApplied(true);
+                onApply();
+            }
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Error');
         } finally {
@@ -53,7 +57,7 @@ export default function ConfirmModal({ config, onClose }: ConfirmModalProps) {
 
     return (
         <Dialog open onClose={() => onClose(true)} maxWidth="xs" fullWidth>
-            <DialogTitle color="text.primary">{config.title}</DialogTitle>
+            <DialogTitle sx={{ color: "text.primary" }}>{config.title}</DialogTitle>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
                 <Typography variant="body2" color="text.secondary">{config.description}</Typography>
                 {config.requiresCheck && (

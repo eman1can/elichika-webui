@@ -43,24 +43,27 @@ export async function authFetch<T>(path: string, params: Record<string, string> 
  * POST to a builder endpoint. Auth is sent via ?u= query param and X-Session-Key header.
  * Action-specific fields go in the FormData body only.
  */
-export async function callBuilder(endpoint: string, fields: Record<string, string> = {}): Promise<string> {
+export async function callBuilder(endpoint: string, body: object = {}): Promise<string> {
     const auth = getAuth();
     if (!auth) throw new Error('Not logged in');
 
     const qs = new URLSearchParams({ u: String(auth.userId) });
-    const form = new FormData();
-    for (const [k, v] of Object.entries(fields)) {
-        form.append(k, v);
-    }
 
     const res = await fetch(`${BASE}${endpoint}?${qs}`, {
         method: 'POST',
-        headers: { 'X-Session-Key': auth.sessionKey },
-        body: form,
+        headers: {
+            'X-Session-Key': auth.sessionKey,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(body),
     });
 
     if (!res.ok) throw new Error(`Server error ${res.status}`);
-    const data: { response?: string; error?: string } = await res.json();
-    if (data.error) throw new Error(data.error);
-    return data.response ?? '';
+    const data = await res.text();
+    if (data.trim().length > 0) {
+        const info: { response?: string; error?: string } = JSON.parse(data);
+        if (info.error) throw new Error(info.error);
+        return info.response ?? '';
+    }
+    return '';
 }

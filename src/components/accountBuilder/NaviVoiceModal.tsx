@@ -1,62 +1,29 @@
-import { useState, useEffect, useRef } from 'react';
-import Dialog from '@mui/material/Dialog';
-import DialogTitle from '@mui/material/DialogTitle';
-import DialogContent from '@mui/material/DialogContent';
-import DialogActions from '@mui/material/DialogActions';
-import Button from '@mui/material/Button';
+import {useState, useEffect, useRef, useMemo} from 'react';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Chip from '@mui/material/Chip';
 import IconButton from '@mui/material/IconButton';
-import CircularProgress from '@mui/material/CircularProgress';
-import Alert from '@mui/material/Alert';
 import Accordion from '@mui/material/Accordion';
 import AccordionSummary from '@mui/material/AccordionSummary';
 import AccordionDetails from '@mui/material/AccordionDetails';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import StopIcon from '@mui/icons-material/Stop';
-import { authFetch, BASE } from './builderApi';
-import type { NaviVoiceEntry, ModalConfig } from './types';
-import {SuitThumbnail} from "./Thumbnail.tsx";
-import CardSelect from "./CardSelect.tsx";
+import {BASE} from './builderApi';
+import type {NaviVoiceEntry, ModalConfig, MemberInfo} from './types';
+import {decodeHtml} from "../../utils.ts";
+import {Stack} from "@mui/material";
+import Tab from "@mui/material/Tab";
+import Tabs from "@mui/material/Tabs";
+import MemberSelect from "./MemberSelect.tsx";
+import Button from "@mui/material/Button";
+import Tooltip from "@mui/material/Tooltip";
 
-function decodeHtml(s: string): string {
-    const el = document.createElement('textarea');
-    el.innerHTML = s;
-    return el.value;
-}
 
 interface NaviVoiceModalProps {
     config: ModalConfig & { kind: 'voice' };
+    voices: NaviVoiceEntry[];
     onClose: () => void;
-}
-
-// Group voices: group_id → member_id → entries[]
-type VoiceTree = Map<number, {
-    group_name: string;
-    members: Map<number, { member_name: string; voices: NaviVoiceEntry[] }>;
-}>;
-
-function buildTree(voices: NaviVoiceEntry[]): VoiceTree {
-    const tree: VoiceTree = new Map();
-    for (const v of voices) {
-        if (!tree.has(v.group_id)) {
-            tree.set(v.group_id, { group_name: v.group_name, members: new Map() });
-        }
-        const group = tree.get(v.group_id)!;
-        if (!group.members.has(v.member_id)) {
-            group.members.set(v.member_id, { member_name: v.member_name, voices: [] });
-        }
-        group.members.get(v.member_id)!.voices.push(v);
-    }
-    // Sort voices within each member by display_order
-    for (const group of tree.values()) {
-        for (const member of group.members.values()) {
-            member.voices.sort((a, b) => a.display_order - b.display_order);
-        }
-    }
-    return tree;
 }
 
 function soundUrl(voice: NaviVoiceEntry) {
@@ -64,27 +31,135 @@ function soundUrl(voice: NaviVoiceEntry) {
 }
 
 type VoiceEntryProps = {
-
+    voice: NaviVoiceEntry;
+    isPlaying: boolean;
+    onPlay: () => void;
 }
 
-const VoiceEntry = ({ }: Readonly<VoiceEntryProps>) => {
-
+const VoiceEntry = ({voice, isPlaying, onPlay}: Readonly<VoiceEntryProps>) => {
+    return (
+        <Box
+            key={voice.id}
+            sx={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 1,
+                px: 3,
+                py: 0.75,
+                borderTop: '1px solid',
+                borderColor: 'divider',
+                bgcolor: isPlaying ? 'action.selected' : 'transparent',
+            }}
+        >
+            <Box sx={{flex: 1, minWidth: 0}}>
+                <Box sx={{ p: 0, display: 'flex' }}>
+                    <Typography variant="body1" noWrap sx={{fontWeight: 'bold' }}>
+                        {decodeHtml(voice.name).trim()}
+                    </Typography>
+                    {voice.release_route == 1 && !voice.name.endsWith(`Lv. ${voice.release_value}`) && <Typography variant="caption" noWrap sx={{ ml: 1 }}>
+                        Lv. {voice.release_value}
+                    </Typography>}
+                </Box>
+                <Typography variant="body2">
+                    {decodeHtml(voice.description)}
+                </Typography>
+            </Box>
+            <Tooltip title={voice.owned ? 'Already Unlocked' : 'Unlock this voice'} placement="top">
+                <Chip
+                    label={voice.owned ? 'Owned' : 'Locked'}
+                    size="small"
+                    color={voice.owned ? 'success' : 'default'}
+                    variant={voice.owned ? 'filled' : 'outlined'}
+                    sx={{minWidth: 62, fontSize: '0.7rem', cursor: 'pointer' }}
+                    onClick={() => { }}
+                />
+            </Tooltip>
+            <IconButton
+                size="small"
+                onClick={() => onPlay()}
+                color={isPlaying ? 'primary' : 'default'}
+                title={isPlaying ? 'Stop' : 'Play'}
+            >
+                {isPlaying
+                    ? <StopIcon fontSize="small"/>
+                    : <PlayArrowIcon fontSize="small"/>
+                }
+            </IconButton>
+        </Box>
+    );
 }
 
-export default function NaviVoiceModal({ config, onClose }: NaviVoiceModalProps) {
-    const [voices, setVoices] = useState<NaviVoiceEntry[]>([]);
-    const [fetchError, setFetchError] = useState<string | null>(null);
+const NaviVoiceMenu = ({member, voices, playingId, play}: {
+    member: MemberInfo;
+    voices: NaviVoiceEntry[];
+    playingId: number | null;
+    play: (voice: NaviVoiceEntry) => void;
+}) => {
+    const [tab, setTab] = useState(0);
+
+    const memberVoices = useMemo(() => voices.filter(v => v.member_id === member.member_id), [voices, member]);
+    const bondVoices = useMemo(() => memberVoices.filter(v => v.release_route === 1), [memberVoices]);
+    const birthdayVoices = useMemo(() => memberVoices.filter(v => v.release_route === 2), [memberVoices]);
+    const suitVoices = useMemo(() => memberVoices.filter(v => v.release_route === 3), [memberVoices]);
+    const practiceVoices = useMemo(() => memberVoices.filter(v => v.release_route === 4), [memberVoices]);
+    const rankingVoices = useMemo(() => memberVoices.filter(v => v.release_route === 5), [memberVoices]);
+    const tabVoices = useMemo(() => memberVoices.filter(v => v.release_route === tab + 1), [memberVoices, tab]);
+
+    return (
+        <Accordion
+            disableGutters
+            elevation={0}
+            sx={{'&:before': {display: 'none'}}}
+        >
+            <AccordionSummary
+                expandIcon={<ExpandMoreIcon/>}
+                sx={{px: 2, minHeight: 44}}
+            >
+                <Typography sx={{ fontWeight: 'bold' }}>
+                    {decodeHtml(member.member_name)}
+                </Typography>
+                <Typography variant="caption" sx={{ ml: 1, color: 'text.secondary' }}>
+                    {memberVoices.filter(v => v.owned).length}/{memberVoices.length}
+                </Typography>
+            </AccordionSummary>
+            <AccordionDetails sx={{p: 0}}>
+                <Tabs
+                    value={tab}
+                    onChange={(_, v) => {
+                        setTab(v)
+                    }}
+                    variant="scrollable"
+                    scrollButtons="auto"
+                    sx={{borderBottom: 1, borderColor: 'divider', px: 2}}
+                >
+                    <Tab label={`Bond Level ${bondVoices.filter(v => v.owned).length}/${bondVoices.length}`}/>
+                    <Tab label={`Birthday ${birthdayVoices.filter(v => v.owned).length}/${birthdayVoices.length}`}/>
+                    <Tab label={`Costume ${suitVoices.filter(v => v.owned).length}/${suitVoices.length}`}/>
+                    <Tab label={`Practice ${practiceVoices.filter(v => v.owned).length}/${practiceVoices.length}`}/>
+                    <Tab label={`Ranking ${rankingVoices.filter(v => v.owned).length}/${rankingVoices.length}`}/>
+                    <Box sx={{ flexGrow: 1 }}/>
+                    <Button>Unlock All</Button>
+                </Tabs>
+                <Stack direction="column">
+                    {tabVoices.map(voice => <VoiceEntry
+                        key={voice.id}
+                        voice={voice}
+                        isPlaying={playingId === voice.id}
+                        onPlay={() => play(voice)}
+                    />)}
+                </Stack>
+            </AccordionDetails>
+        </Accordion>
+    );
+}
+
+export default function NaviVoiceModal({config, voices, onClose}: Readonly<NaviVoiceModalProps>) {
     const [playingId, setPlayingId] = useState<number | null>(null);
     const audioRef = useRef<HTMLAudioElement | null>(null);
 
-    useEffect(() => {
-        authFetch<NaviVoiceEntry[]>('/webui/user/voice', { l: 'en' })
-            .then(setVoices)
-            .catch(() => setFetchError('Failed to load voice lines'));
+    useEffect(() => () => {
+        audioRef.current?.pause();
     }, []);
-
-    // Stop audio when modal closes
-    useEffect(() => () => { audioRef.current?.pause(); }, []);
 
     const play = (voice: NaviVoiceEntry) => {
         if (playingId === voice.id) {
@@ -101,205 +176,37 @@ export default function NaviVoiceModal({ config, onClose }: NaviVoiceModalProps)
         setPlayingId(voice.id);
     };
 
+    const uniqueMembers = useMemo(
+        () => voices.filter((c, i, arr) => arr.findIndex(m => m.member_id === c.member_id) === i),
+        [voices],
+    );
+
+
     return (
-        <CardSelect
+        <MemberSelect
             config={config}
-            items={voices}
+            members={uniqueMembers}
             selected={'none'}
             onSelect={() => {}}
+            showAll={false}
+            tabulate={true}
             onClose={onClose}
-            renderItems={memberId => {
-                const memberVoices = voices.filter(v => v.member_id === memberId);
-                const member = memberVoices.length > 0 ? memberVoices[0] : null;
-                return (
-                    <Accordion
-                        key={memberId}
-                        disableGutters
-                        elevation={0}
-                        sx={{ '&:before': { display: 'none' } }}
-                    >
-                        <AccordionSummary
-                            expandIcon={<ExpandMoreIcon />}
-                            sx={{ px: 2, minHeight: 44 }}
-                        >
-                            <Typography variant="body2" fontWeight={600}>
-                                {member?.member_name ?? 'Unknown Member'}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary" sx={{ ml: 1.5, alignSelf: 'center' }}>
-                                {memberVoices.filter(v => v.owned).length}/{memberVoices.length} owned
-                            </Typography>
-                        </AccordionSummary>
-                        <AccordionDetails sx={{ p: 0 }}>
-                            {memberVoices.map(voice => (
-                                <Box
-                                    key={voice.id}
-                                    sx={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: 1,
-                                        px: 3,
-                                        py: 0.75,
-                                        borderTop: '1px solid',
-                                        borderColor: 'divider',
-                                        bgcolor: playingId === voice.id ? 'action.selected' : 'transparent',
-                                    }}
-                                >
-                                    <Box sx={{ flex: 1, minWidth: 0 }}>
-                                        <Typography variant="body2" noWrap>
-                                            {decodeHtml(voice.name)}
-                                        </Typography>
-                                    </Box>
-                                    <Chip
-                                        label={voice.owned ? 'Owned' : 'Locked'}
-                                        size="small"
-                                        color={voice.owned ? 'success' : 'default'}
-                                        variant={voice.owned ? 'filled' : 'outlined'}
-                                        sx={{ minWidth: 62, fontSize: '0.7rem' }}
-                                    />
-                                    <IconButton
-                                        size="small"
-                                        disabled={!voice.has_sound}
-                                        onClick={() => play(voice)}
-                                        color={playingId === voice.id ? 'primary' : 'default'}
-                                        title={
-                                            !voice.has_sound ? 'No audio available'
-                                                : playingId === voice.id ? 'Stop'
-                                                    : 'Play'
-                                        }
-                                    >
-                                        {playingId === voice.id
-                                            ? <StopIcon fontSize="small" />
-                                            : <PlayArrowIcon fontSize="small" />
-                                        }
-                                    </IconButton>
-                                </Box>
-                            ))}
-                        </AccordionDetails>
-                    </Accordion>
-                );
-            }
-                // voices
-                //     .filter(v => v.member_id === memberId)
-                //     .sort((a, b) => a.suit_id - b.suit_id)
-                //     .map(v => (
-                //         <SuitThumbnail
-                //             key={v.suit_id}
-                //             item={v}
-                //             selected={
-                //                 !v.owned && (
-                //                     selected === '0' ||
-                //                     selected === String(c.group_id).padStart(3, '0') ||
-                //                     selected === String(c.member_id) ||
-                //                     selected === String(c.suit_id))
-                //             }
-                //             disabled={c.owned}
-                //             onSelect={() => { if (!c.owned) setSelected(String(c.suit_id)); }}
-                //         />
-                //     ))
-            }
+            onGroupChange={() => setPlayingId(null)}
+            onApply={() => {}}
+            post={async () => {}}
+            renderMembers={g => (
+                <Stack>
+                    {g.members.map(m => (
+                        <NaviVoiceMenu
+                            key={m.member_id}
+                            member={m}
+                            voices={voices}
+                            playingId={playingId}
+                            play={play}
+                        />
+                    ))}
+                </Stack>
+            )}
         />
-        // <Dialog open onClose={onClose} maxWidth="md" fullWidth>
-        //     <DialogTitle color="text.primary">{config.title}</DialogTitle>
-        //     <DialogContent dividers sx={{ p: 0 }}>
-        //         {fetchError ? (
-        //             <Alert severity="error" sx={{ m: 2 }}>{fetchError}</Alert>
-        //         ) : voices.length === 0 ? (
-        //             <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
-        //                 <CircularProgress />
-        //             </Box>
-        //         ) : (
-        //             sortedGroups.map(([groupId, group]) => {
-        //                 const sortedMembers = [...group.members.entries()].sort(([a], [b]) => a - b);
-        //                 return (
-        //                     <Box key={groupId}>
-        //                         <Typography
-        //                             variant="overline"
-        //                             sx={{
-        //                                 display: 'block',
-        //                                 px: 2,
-        //                                 pt: 1.5,
-        //                                 pb: 0.5,
-        //                                 color: 'text.secondary',
-        //                                 bgcolor: 'action.hover',
-        //                                 letterSpacing: 2,
-        //                             }}
-        //                         >
-        //                             {group.group_name}
-        //                         </Typography>
-        //                         {sortedMembers.map(([memberId, member]) => (
-        //                             <Accordion
-        //                                 key={memberId}
-        //                                 disableGutters
-        //                                 elevation={0}
-        //                                 sx={{ '&:before': { display: 'none' } }}
-        //                             >
-        //                                 <AccordionSummary
-        //                                     expandIcon={<ExpandMoreIcon />}
-        //                                     sx={{ px: 2, minHeight: 44 }}
-        //                                 >
-        //                                     <Typography variant="body2" fontWeight={600}>
-        //                                         {member.member_name}
-        //                                     </Typography>
-        //                                     <Typography variant="caption" color="text.secondary" sx={{ ml: 1.5, alignSelf: 'center' }}>
-        //                                         {member.voices.filter(v => v.owned).length}/{member.voices.length} owned
-        //                                     </Typography>
-        //                                 </AccordionSummary>
-        //                                 <AccordionDetails sx={{ p: 0 }}>
-        //                                     {member.voices.map(voice => (
-        //                                         <Box
-        //                                             key={voice.id}
-        //                                             sx={{
-        //                                                 display: 'flex',
-        //                                                 alignItems: 'center',
-        //                                                 gap: 1,
-        //                                                 px: 3,
-        //                                                 py: 0.75,
-        //                                                 borderTop: '1px solid',
-        //                                                 borderColor: 'divider',
-        //                                                 bgcolor: playingId === voice.id ? 'action.selected' : 'transparent',
-        //                                             }}
-        //                                         >
-        //                                             <Box sx={{ flex: 1, minWidth: 0 }}>
-        //                                                 <Typography variant="body2" noWrap>
-        //                                                     {decodeHtml(voice.name)}
-        //                                                 </Typography>
-        //                                             </Box>
-        //                                             <Chip
-        //                                                 label={voice.owned ? 'Owned' : 'Locked'}
-        //                                                 size="small"
-        //                                                 color={voice.owned ? 'success' : 'default'}
-        //                                                 variant={voice.owned ? 'filled' : 'outlined'}
-        //                                                 sx={{ minWidth: 62, fontSize: '0.7rem' }}
-        //                                             />
-        //                                             <IconButton
-        //                                                 size="small"
-        //                                                 disabled={!voice.has_sound}
-        //                                                 onClick={() => play(voice)}
-        //                                                 color={playingId === voice.id ? 'primary' : 'default'}
-        //                                                 title={
-        //                                                     !voice.has_sound ? 'No audio available'
-        //                                                     : playingId === voice.id ? 'Stop'
-        //                                                     : 'Play'
-        //                                                 }
-        //                                             >
-        //                                                 {playingId === voice.id
-        //                                                     ? <StopIcon fontSize="small" />
-        //                                                     : <PlayArrowIcon fontSize="small" />
-        //                                                 }
-        //                                             </IconButton>
-        //                                         </Box>
-        //                                     ))}
-        //                                 </AccordionDetails>
-        //                             </Accordion>
-        //                         ))}
-        //                     </Box>
-        //                 );
-        //             })
-        //         )}
-        //     </DialogContent>
-        //     <DialogActions>
-        //         <Button onClick={onClose} variant="contained">Close</Button>
-        //     </DialogActions>
-        // </Dialog>
     );
 }

@@ -1,14 +1,14 @@
-import {LS_ADMIN_KEY, LS_USER_KEY,LS_DEVELOPER_KEY} from "./pages/Login.tsx";
+import {LS_ADMIN_KEY, LS_USER_KEY, LS_DEVELOPER_KEY} from "./pages/Login.tsx";
 
 interface AccountInfo {
     user_id: number;
     last_login_at: number;
-    name: { dot_under_text: string };
-    nickname: { dot_under_text: string };
-    message: { dot_under_text: string };
+    image_asset_path: string;
+    name: string;
+    nickname: string;
+    message: string;
     rank: number;
     exp: number;
-    recommend_card_master_id: number;
 }
 
 interface AuthInfo {
@@ -49,5 +49,5 @@ function loadStoredAuth(): { user?: AuthInfo; admin?: AuthInfo, developer?: Auth
     return result;
 }
 
-export type { AuthInfo, AccountInfo };
-export { loadStoredAuth };
+export type {AuthInfo, AccountInfo};
+export {loadStoredAuth};

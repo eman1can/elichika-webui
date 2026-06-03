@@ -1,13 +1,29 @@
+export interface UserInfo {
+    money: number;
+    experience: number;
+    user_experience: number;
+    lp: number;
+    ap: number;
+    sns_coin: number;
+    subscription_coin: number;
+    login_days: number;
+    story_finished: boolean;
+}
+
 export interface MemberInfo {
     member_id: number;
     member_name: string;
     group_id: number;
     group_name: string;
+    image_asset_path: string;
 }
 
 export interface MemberEntry extends MemberInfo {
     card_id: number;
     love_level: number;
+    is_love_level_maxed: boolean;
+    is_love_panel_maxed: boolean;
+    is_all_story_unlocked: boolean;
 }
 
 export interface CardEntry extends MemberInfo {
@@ -15,6 +31,7 @@ export interface CardEntry extends MemberInfo {
     card_name: string;
     grade: number;
     rarity: number;
+    is_all_training_activated: boolean;
 }
 
 export interface SuitEntry extends MemberInfo {
@@ -28,11 +45,14 @@ export interface BackgroundEntry {
     name: string;
     display_order: number;
     owned: boolean;
+    image_asset_path: string;
 }
 
 export interface NaviVoiceEntry {
     id: number;
     name: string;
+    description: string;
+    sound_asset_path: string;
     member_id: number;
     member_name: string;
     group_id: number;
@@ -41,7 +61,13 @@ export interface NaviVoiceEntry {
     release_route: number;
     release_value: number;
     owned: boolean;
-    has_sound: boolean;
+}
+
+export interface MainStoryChapter {
+    id: number;
+    title: string;
+    image_asset_path: string;
+    is_new: boolean;
 }
 
 export interface Group {
@@ -55,7 +81,7 @@ export function groupsFromMembers(members: MemberInfo[]): Group[] {
     for (const m of members) {
         if (!map.has(m.group_id)) {
             map.set(m.group_id, {
-                group_id: `${m.group_id}`.padStart(3, '0'),
+                group_id: String(m.group_id).padStart(3, '0'),
                 group_name: m.group_name,
                 members: [],
             });
@@ -66,50 +92,29 @@ export function groupsFromMembers(members: MemberInfo[]): Group[] {
 }
 
 export type ModalConfig =
-    | {
-    kind: 'amount';
+    | { kind: 'amount'; title: string; description: string; endpoint: string; amountKey: string; min: number; max: number; extraFields?: Record<string, string> }
+    | { kind: 'confirm'; title: string; description: string; endpoint: string; requiresCheck?: boolean; extraFields?: Record<string, string> }
+    | { kind: 'member'; title: string; endpoint: string; withAmount?: { key: string; min: number; max: number } }
+    | { kind: 'card'; title: string; endpoint: string; withAmount?: { key: string; min: number; max: number } }
+    | { kind: 'suit'; title: string; endpoint: string; withAmount?: null }
+    | { kind: 'background'; title: string; endpoint: string }
+    | { kind: 'voice'; title: string; endpoint: string; withAmount?: null }
+    | { kind: 'story'; title: string }
+    | { kind: 'event_story'; title: string };
+
+export interface EventEntry {
+    id: number;
+    event_type: number;
+    title: string;
+    image_asset_path: string;
+    release_order: number;
+}
+
+export interface EventStoryEntry {
+    story_event_id: number;
     title: string;
     description: string;
-    endpoint: string;
-    amountKey: string;
-    min: number;
-    max: number;
-    extraFields?: Record<string, string>;
+    image_asset_path: string;
+    chapter: number;
+    is_new: boolean;
 }
-    | {
-    kind: 'confirm';
-    title: string;
-    description: string;
-    endpoint: string;
-    requiresCheck?: boolean;
-    extraFields?: Record<string, string>;
-}
-    | {
-    kind: 'character';
-    title: string;
-    endpoint: string;
-    withAmount?: { key: string; min: number; max: number };
-}
-    | {
-    kind: 'card';
-    title: string;
-    endpoint: string;
-    withAmount?: { key: string; min: number; max: number };
-}
-    | {
-    kind: 'costume';
-    title: string;
-    endpoint: string;
-    withAmount?: null;
-}
-    | {
-    kind: 'background';
-    title: string;
-    endpoint: string;
-}
-    | {
-    kind: 'voice';
-    title: string;
-    endpoint: string;
-    withAmount?: null;
-};

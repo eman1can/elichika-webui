@@ -12,30 +12,36 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import Typography from '@mui/material/Typography';
 import NumberField from '../NumberField';
-import { callBuilder } from './builderApi';
 import { type Group, groupsFromMembers } from './types';
 import type { MemberInfo, ModalConfig } from './types';
+import {decodeHtml} from "../../utils.ts";
 
 export interface MemberSelectProps {
-    config: ModalConfig & { kind: 'character' | 'card' | 'costume' | 'voice' };
+    config: ModalConfig & { kind: 'member' | 'card' | 'suit' | 'voice' };
     members: MemberInfo[];
     onClose: (cancel: boolean) => void;
+    onApply: () => void;
     onGroupChange: () => void;
     onSelect: (id: string) => void;
     selected: string | null;
     tabulate: boolean;
     renderMembers: (group: Group) => ReactNode;
+    showAll?: boolean;
+    post: (amount: number) => Promise<void>;
 }
 
 export default function MemberSelect({
     config,
     members,
     onClose,
+    onApply,
     onGroupChange,
     onSelect,
     selected,
     tabulate,
     renderMembers,
+    showAll,
+    post
 }: MemberSelectProps) {
     const [groupTab, setGroupTab] = useState(0);
     const [amount, setAmount] = useState(config.withAmount?.min ?? 1);
@@ -52,17 +58,19 @@ export default function MemberSelect({
     const groups = useMemo(() => groupsFromMembers(members), [members]);
     const busy = loading !== null;
 
-    const post = async (mode: 'apply' | 'confirm') => {
+    const postInternal = async (mode: 'apply' | 'confirm') => {
         if (selected === null) return;
         setLoading(mode);
         setError(null);
         setApplied(false);
         try {
-            const fields: Record<string, string> = { [config.kind]: String(selected) };
-            if (config.withAmount) fields[config.withAmount.key] = String(amount);
-            await callBuilder(config.endpoint, fields);
-            if (mode === 'confirm') onClose(false);
-            else setApplied(true);
+            await post(amount);
+            if (mode === 'confirm') {
+                onClose(false);
+            } else {
+                onApply();
+                setApplied(true);
+            }
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Error');
         } finally {
@@ -72,20 +80,22 @@ export default function MemberSelect({
 
     return (
         <Dialog open onClose={() => onClose(true)} maxWidth="xl" fullWidth>
-            <DialogTitle color="text.primary">{config.title}</DialogTitle>
+            <DialogTitle sx={{ color: "text.primary" }}>{config.title}</DialogTitle>
             <DialogContent sx={{ p: 2 }}>
-                <Button
-                    fullWidth
-                    variant={String(selected) === '0' ? 'contained' : 'outlined'}
-                    onClick={() => onSelect(String(0))}
-                >
-                    All
-                </Button>
+                {(showAll ?? true) && (
+                    <Button
+                        fullWidth
+                        variant={String(selected) === '0' ? 'contained' : 'outlined'}
+                        onClick={() => onSelect(String(0))}
+                    >
+                        All
+                    </Button>
+                )}
 
                 {!tabulate && groups.map(g => (
                     <Box key={g.group_id} sx={{ p: 0 }}>
                         <Typography sx={{ borderBottom: '2px solid black' }}>
-                            {g.group_name.replace('&apos;', "'")}
+                            {decodeHtml(g.group_name)}
                         </Typography>
                         <Box sx={{ p: 0 }}>{renderMembers(g)}</Box>
                     </Box>
@@ -100,7 +110,7 @@ export default function MemberSelect({
                         sx={{ borderBottom: 1, borderColor: 'divider', px: 2 }}
                     >
                         {groups.map(g => (
-                            <Tab key={g.group_id} label={g.group_name.replace('&apos;', "'")} />
+                            <Tab key={g.group_id} label={decodeHtml(g.group_name)} />
                         ))}
                     </Tabs>
                 )}
@@ -137,14 +147,14 @@ export default function MemberSelect({
                         </Typography>
                     )}
                     <Button
-                        onClick={() => post('apply')}
+                        onClick={() => postInternal('apply')}
                         variant="outlined"
                         disabled={busy || selected === null || (config.withAmount ? amount < 1 : false)}
                     >
                         {loading === 'apply' ? <CircularProgress size={20} /> : 'Apply'}
                     </Button>
                     <Button
-                        onClick={() => post('confirm')}
+                        onClick={() => postInternal('confirm')}
                         variant="contained"
                         disabled={busy || selected === null || (config.withAmount ? amount < 1 : false)}
                     >
