@@ -1,6 +1,8 @@
-import {LS_ADMIN_KEY, LS_USER_KEY, LS_DEVELOPER_KEY} from "./pages/Login.tsx";
+import {useEffect, useState} from "react";
 
-interface AccountInfo {
+const BASE = import.meta.env.VITE_ELICHIKA_SERVER_URL ?? '';
+
+export interface AccountInfo {
     user_id: number;
     last_login_at: number;
     image_asset_path: string;
@@ -11,43 +13,52 @@ interface AccountInfo {
     exp: number;
 }
 
-interface AuthInfo {
-    sessionKey: string;
+export interface AuthResponse {
+    authenticated: boolean;
+    admin: boolean;
+    developer: boolean;
     user?: AccountInfo;
-    stayLoggedIn: boolean;
 }
 
-function loadStoredAuth(): { user?: AuthInfo; admin?: AuthInfo, developer?: AuthInfo } {
-    const result: { user?: AuthInfo; admin?: AuthInfo, developer?: AuthInfo } = {};
+export async function checkMe(): Promise<AuthResponse> {
     try {
-        const u = localStorage.getItem(LS_USER_KEY);
-        if (u) {
-            result.user = JSON.parse(u) as AuthInfo;
-            if (!result.user.stayLoggedIn) {
-                localStorage.removeItem(LS_USER_KEY);
-            }
-        }
+        const res = await fetch(`${BASE}/webui/me`, {credentials: 'include'});
+        if (!res.ok) return {authenticated: false, admin: false, developer: false};
+        return res.json() as Promise<AuthResponse>;
+    } catch {
+        return {authenticated: false, admin: false, developer: false};
+    }
+}
 
-        const a = localStorage.getItem(LS_ADMIN_KEY);
-        if (a) {
-            result.admin = JSON.parse(a) as AuthInfo;
-            if (!result.admin.stayLoggedIn) {
-                localStorage.removeItem(LS_ADMIN_KEY);
-            }
-        }
+export function useAuth(): AuthResponse & { online: boolean, loading: boolean, logout: () => void } {
+    const [loading, setLoading] = useState(true);
+    const [auth, setAuth] = useState<AuthResponse & { online: boolean }>({authenticated: false, admin: false, developer: false, online: false});
 
-        const d = localStorage.getItem(LS_DEVELOPER_KEY);
-        if (d) {
-            result.developer = JSON.parse(d) as AuthInfo;
-            if (!result.developer.stayLoggedIn) {
-                localStorage.removeItem(LS_DEVELOPER_KEY);
-            }
-        }
-    } catch { /* ignore malformed entries */
+    const logout = () => {
+        fetch(`${BASE}/webui/logout`, {method: 'POST', credentials: 'include'})
+            .then(() => setAuth({authenticated: false, admin: false, developer: false, online: true}))
+            .catch(() => setAuth({authenticated: false, admin: false, developer: false, online: false}))
     }
 
-    return result;
-}
+    useEffect(() => {
+        const poll = async () => {
+            try {
+                const r = await fetch(`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/me`, {credentials: 'include'});
+                if (!r.ok) throw new Error(`Server responded ${r.status}`);
+                const me = await r.json();
+                setAuth({...me, online: true});
+            } catch {
+                console.log('Failed to fetch auth status, retrying in 5 seconds...');
+                setAuth({authenticated: false, admin: false, developer: false, online: false});
+            } finally {
+                setLoading(false);
+            }
+        };
 
-export type {AuthInfo, AccountInfo};
-export {loadStoredAuth};
+        poll().then(() => {}); // initial check immediately
+        const timer = setInterval(poll, 30 * 1000);
+        return () => clearInterval(timer);
+    }, []);
+
+    return { ...auth, logout, loading };
+}

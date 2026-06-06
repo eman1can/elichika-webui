@@ -1,35 +1,38 @@
 import { useState } from 'react';
 import CardSelect from './CardSelect';
 import { CardThumbnail } from './Thumbnail';
-import type {CardEntry, ModalConfig} from './types';
-import {callBuilder} from "./builderApi.ts";
-import {unfoldSelected} from "./utils.ts";
+import type { CardEntry } from './types';
+import { callBuilder } from './builderApi';
+import { unfoldSelected } from './utils';
+import { useBuilderStore, selectCards } from './store';
 
-interface CardSelectModalProps {
-    config: ModalConfig & { kind: 'card' };
-    cards: CardEntry[];
-    onApply: () => void;
-    onClose: (cancel: boolean) => void;
-}
-
-/** Returns true when a card should be greyed out and unselectable for the given endpoint. */
 function cardDisabled(endpoint: string, card: CardEntry): boolean {
     const action = endpoint.split('/').pop();
-    if (action === 'add_card')       return card.grade >= 0;
-    if (action === 'limit_break')    return card.grade < 0 || card.grade == 5;
-    if (action === 'practice_card')    return card.grade < 0 || card.is_all_training_activated;
+    if (action === 'add_card')      return card.grade >= 0;
+    if (action === 'limit_break')   return card.grade < 0 || card.grade === 5;
+    if (action === 'practice_card') return card.grade < 0 || card.is_all_training_activated;
     return false;
 }
 
-function removeDisabled(endpoint: string, cards: CardEntry[], selectedCards: number[]): number[] {
-    return selectedCards.filter(id => {
+function removeDisabled(endpoint: string, cards: CardEntry[], ids: number[]): number[] {
+    return ids.filter(id => {
         const c = cards.find(c => c.card_id === id);
         return c !== undefined && !cardDisabled(endpoint, c);
-    })
+    });
 }
 
-export default function CardSelectModal({ config, cards, onApply, onClose }: CardSelectModalProps) {
+export default function CardSelectModal() {
+    const modal      = useBuilderStore(s => s.modal);
+    const cards      = useBuilderStore(selectCards).data;
+    const closeModal = useBuilderStore(s => s.closeModal);
+    const refetch    = useBuilderStore(s => s.refetch);
+
     const [selected, setSelected] = useState<string | null>(null);
+
+    const config = modal?.kind === 'card' ? modal : null;
+    if (!config) return null;
+
+    const onApply = () => { refetch('cards'); refetch('suits'); };
 
     return (
         <CardSelect
@@ -37,14 +40,18 @@ export default function CardSelectModal({ config, cards, onApply, onClose }: Car
             items={cards}
             selected={selected}
             onSelect={setSelected}
-            onClose={onClose}
+            onClose={cancel => { closeModal(cancel); if (!cancel) onApply(); }}
             onApply={onApply}
-            post={async (amount: number) => {
-                const toUnlock = removeDisabled(config.endpoint, cards, unfoldSelected(cards, selected, 'card_id'));
+            post={async (amount) => {
+                const toUnlock = removeDisabled(
+                    config.endpoint,
+                    cards,
+                    unfoldSelected(cards, selected, 'card_id'),
+                );
                 if (toUnlock.length > 0) {
                     await callBuilder(config.endpoint, {
                         [`${config.kind}_master_ids`]: toUnlock,
-                        amount
+                        amount,
                     });
                 }
             }}
@@ -58,13 +65,12 @@ export default function CardSelectModal({ config, cards, onApply, onClose }: Car
                             <CardThumbnail
                                 key={c.card_id}
                                 item={c}
-                                selected={
-                                !disabled && (
+                                selected={!disabled && (
                                     selected === '0' ||
                                     selected === String(c.group_id).padStart(3, '0') ||
                                     selected === String(c.member_id) ||
-                                    selected === String(c.card_id))
-                                }
+                                    selected === String(c.card_id)
+                                )}
                                 onSelect={() => { if (!disabled) setSelected(String(c.card_id)); }}
                                 disabled={disabled}
                             />

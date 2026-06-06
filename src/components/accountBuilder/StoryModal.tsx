@@ -1,9 +1,7 @@
-import { useState, useCallback, useEffect } from 'react';
+import {useState, useCallback, useMemo, useRef} from 'react';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
-import DialogActions from '@mui/material/DialogActions';
-import Button from '@mui/material/Button';
 import Box from '@mui/material/Box';
 import Typography from '@mui/material/Typography';
 import Checkbox from '@mui/material/Checkbox';
@@ -11,181 +9,273 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import Chip from '@mui/material/Chip';
 import Divider from '@mui/material/Divider';
-import CheckBoxIcon from '@mui/icons-material/CheckBox';
-import CheckBoxOutlineBlankIcon from '@mui/icons-material/CheckBoxOutlineBlank';
-import IndeterminateCheckBoxIcon from '@mui/icons-material/IndeterminateCheckBox';
+import Tooltip from '@mui/material/Tooltip';
+import {Stack} from '@mui/material';
+import {useVirtualizer} from '@tanstack/react-virtual';
 
-import { BASE, callBuilder } from './builderApi';
-import type { ModalConfig, MainStoryChapter } from './types';
+import {imageUrl, callBuilder} from './builderApi';
+import {useBuilderStore, type DataEntry, type DataKey} from './store';
+import ModalDialogActions from '../ModalDialogActions.tsx';
+import type {StoryChapter, StoryEntry} from './types.ts';
+import {decodeHtml} from '../../utils.ts';
 
-interface StoryModalProps {
-    config: ModalConfig & { kind: 'story' };
-    chapters: MainStoryChapter[];
-    onClose: (cancel: boolean) => void;
+// ── Individual chapter thumbnail ──────────────────────────────────────────────
+
+function StoryChapterTile({chapter, isChecked, toggle}: Readonly<{
+    chapter: StoryChapter;
+    isChecked: boolean;
+    toggle: (id: number) => void;
+}>) {
+    const isFinished = chapter.is_new === false;
+    return (
+        <Tooltip title={decodeHtml(chapter.title || `Chapter ${chapter.chapter}`)} placement="top">
+            <Box
+                onClick={() => chapter.is_new && toggle(chapter.id)}
+                sx={{
+                    flexShrink: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    gap: 0.5,
+                    cursor: isFinished ? 'default' : 'pointer',
+                    opacity: isFinished ? 0.55 : 1,
+                    transition: 'opacity 0.15s',
+                }}
+            >
+                <Box
+                    component="img"
+                    src={imageUrl(chapter.image_asset_path)}
+                    alt={`Chapter ${chapter.chapter}`}
+                    sx={{
+                        maxHeight: 60,
+                        objectFit: 'cover',
+                        borderRadius: 1,
+                        border: isChecked ? '2px solid' : '2px solid transparent',
+                        borderColor: isChecked ? 'primary.main' : 'transparent',
+                        bgcolor: 'action.disabledBackground',
+                        transition: 'border-color 0.15s',
+                    }}
+                    onError={e => {(e.currentTarget as HTMLImageElement).style.display = 'none';}}
+                />
+                <Chip
+                    label={isFinished ? `Ch.${chapter.chapter} ✓` : `Ch.${chapter.chapter}`}
+                    size="small"
+                    color={isFinished ? 'success' : isChecked ? 'primary' : 'default'}
+                    variant={isFinished || isChecked ? 'filled' : 'outlined'}
+                    sx={{fontSize: '0.65rem', height: 20, px: 0.5}}
+                />
+            </Box>
+        </Tooltip>
+    );
 }
 
-function chapterImageUrl(assetPath: string) {
-    return `${BASE}/webui/image?image_asset_path=${encodeURIComponent(assetPath)}`;
-}
+// ── One story / event row ─────────────────────────────────────────────────────
 
-export default function StoryModal({ config, chapters, onClose }: StoryModalProps) {
-    const [selected, setSelected] = useState<Set<number>>(new Set());
-    const [submitting, setSubmitting] = useState(false);
-    const [submitError, setSubmitError] = useState<string | null>(null);
-
-    // Sort once and pre-select all unfinished chapters when the modal opens / chapters change
-    const sorted = [...chapters].sort((a, b) => a.id - b.id);
-
-    useEffect(() => {
-        setSelected(new Set(sorted.filter(c => c.is_new).map(c => c.id)));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [chapters]);
-
-    const unfinished = sorted.filter(c => c.is_new);
-    const allUnfinishedSelected = unfinished.length > 0 && unfinished.every(c => selected.has(c.id));
-    const indeterminate = selected.size > 0 && !allUnfinishedSelected;
-
-    const toggleSelectAll = useCallback(() => {
-        setSelected(allUnfinishedSelected ? new Set() : new Set(unfinished.map(c => c.id)));
-    }, [allUnfinishedSelected, unfinished]);
-
-    const toggleChapter = (id: number) => {
-        setSelected(prev => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-        });
-    };
-
-    const handleUnlock = async () => {
-        if (selected.size === 0) return;
-        setSubmitting(true);
-        setSubmitError(null);
-        try {
-            await callBuilder('/webui/user/finish_main_story', {
-                main_story_master_ids: [...selected],
-            });
-            onClose(false);
-        } catch (e: unknown) {
-            setSubmitError(e instanceof Error ? e.message : 'Failed to unlock chapters');
-        } finally {
-            setSubmitting(false);
-        }
-    };
-
-    const finishedCount = sorted.filter(c => !c.is_new).length;
+function StoryChapterRow({story, isFirst, selected, toggleStory, toggleChapter}: Readonly<{
+    story: StoryEntry;
+    isFirst: boolean;
+    selected: number[];
+    toggleStory: (id: number) => void;
+    toggleChapter: (id: number) => void;
+}>) {
+    const sorted    = useMemo(() => [...story.chapters].sort((a, b) => a.id - b.id), [story.chapters]);
+    const finished  = useMemo(() => story.chapters.filter(ch => !ch.is_new), [story.chapters]);
+    const unfinished = useMemo(() => story.chapters.filter(ch => ch.is_new),  [story.chapters]);
 
     return (
-        <Dialog open onClose={() => onClose(true)} maxWidth="sm" fullWidth>
-            <DialogTitle sx={{ color: "text.primary" }}>{config.title}</DialogTitle>
-            <DialogContent dividers sx={{ p: 0 }}>
-                {sorted.length === 0 ? (
-                    <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
-                        <CircularProgress />
+        <Box>
+            {!isFirst && <Divider/>}
+
+            {/* Row header */}
+            <Box sx={{display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1, bgcolor: 'background.paper'}}>
+                <Checkbox
+                    checked={selected.length === story.chapters.length}
+                    indeterminate={selected.length > 0 && selected.length < unfinished.length}
+                    onChange={() => toggleStory(story.id)}
+                    disabled={unfinished.length === 0}
+                    size="small"
+                />
+                <Typography variant="body2" sx={{flex: 1, fontWeight: 600, minWidth: 0}} noWrap>
+                    {decodeHtml(story.title)} — {decodeHtml(story.description)}
+                </Typography>
+                <Typography variant="caption" color="text.secondary" sx={{flexShrink: 0}}>
+                    {finished.length}/{story.chapters.length}
+                </Typography>
+            </Box>
+
+            {/* Horizontal chapter strip */}
+            <Stack direction="row" sx={{overflowX: 'auto', px: 2, pb: 1.5, gap: 1,
+                '&::-webkit-scrollbar': {height: 4}}}>
+                <Box
+                    component="img"
+                    src={imageUrl(story.image_asset_path)}
+                    alt={story.title}
+                    sx={{borderRadius: 1, flexShrink: 0, maxHeight: 80, bgcolor: 'action.disabledBackground'}}
+                    onError={e => {(e.currentTarget as HTMLImageElement).style.display = 'none';}}
+                />
+                {sorted.map(chapter => (
+                    <StoryChapterTile
+                        key={chapter.id}
+                        chapter={chapter}
+                        isChecked={selected.includes(chapter.id)}
+                        toggle={toggleChapter}
+                    />
+                ))}
+            </Stack>
+        </Box>
+    );
+}
+
+// ── Modal ─────────────────────────────────────────────────────────────────────
+
+export default function StoryModal() {
+    const modal      = useBuilderStore(s => s.modal);
+    const refetch    = useBuilderStore(s => s.refetch);
+    const closeModal = useBuilderStore(s => s.closeModal);
+    const EMPTY_STORIES: DataEntry<StoryEntry[]> = {data: [], loading: false, error: null};
+    const stories    = useBuilderStore(
+        s => (s[(modal?.kind === 'story' ? modal.name : 'main_story_chapters') as DataKey] as DataEntry<StoryEntry[]>)
+            ?? EMPTY_STORIES
+    );
+
+    const [selected, setSelected] = useState<number[]>([]);
+    const [error, setError]       = useState<string | null>(null);
+
+    const sorted     = useMemo(() => [...stories.data].sort((a, b) => a.display_order - b.display_order), [stories.data]);
+    const allChapters = useMemo(() => stories.data.flatMap(c => c.chapters), [stories.data]);
+    const finished   = useMemo(() => allChapters.filter(ch => !ch.is_new), [allChapters]);
+    const unfinished = useMemo(() => allChapters.filter(ch => ch.is_new),  [allChapters]);
+
+    const toggleSelectAll = useCallback(() => {
+        setSelected(unfinished.map(c => c.id));
+    }, [unfinished]);
+
+    const toggleStory = useCallback((id: number) => {
+        const story = stories.data.find(s => s.id === id);
+        const storyIds = story?.chapters.map(c => c.id) ?? [];
+        setSelected(prev =>
+            storyIds.every(sid => prev.includes(sid))
+                ? prev.filter(sid => !storyIds.includes(sid))
+                : [...new Set([...prev, ...storyIds])]
+        );
+    }, [stories.data]);
+
+    const toggleChapter = useCallback((id: number) => {
+        setSelected(prev => prev.includes(id) ? prev.filter(sid => sid !== id) : [...prev, id]);
+    }, []);
+
+    // ── Virtualizer ────────────────────────────────────────────────────────────
+    const scrollRef = useRef<HTMLDivElement>(null);
+
+    const virtualizer = useVirtualizer({
+        count: sorted.length,
+        getScrollElement: () => scrollRef.current,
+        // Rough initial estimate; measureElement corrects it after first render.
+        estimateSize: () => 160,
+        overscan: 5,
+        measureElement: el => el.getBoundingClientRect().height,
+    });
+
+    // ── Guard ──────────────────────────────────────────────────────────────────
+    const config = modal?.kind === 'story' ? modal : null;
+    if (!config) return null;
+
+    return (
+        <Dialog open onClose={() => closeModal(true)} maxWidth="xl" fullWidth>
+            <DialogTitle sx={{color: 'text.primary'}}>{modal?.title}</DialogTitle>
+
+            {/*
+              * overflow:'hidden' on DialogContent stops it from scrolling itself.
+              * The inner scrollRef div is the actual scroll container for the
+              * virtualizer.
+              */}
+            <DialogContent dividers sx={{p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden'}}>
+                {stories.loading ? (
+                    <Box sx={{display: 'flex', justifyContent: 'center', py: 6}}>
+                        <CircularProgress/>
                     </Box>
                 ) : (
                     <>
-                        {/* Header row */}
+                        {/* Sticky "Select All" header */}
                         <Box sx={{
-                            display: 'flex', alignItems: 'center',
-                            px: 2, py: 1, gap: 1,
-                            bgcolor: 'action.hover',
-                            borderBottom: '1px solid', borderColor: 'divider',
+                            display: 'flex', alignItems: 'center', px: 2, py: 1, gap: 1,
+                            bgcolor: 'action.hover', borderBottom: '1px solid', borderColor: 'divider',
+                            flexShrink: 0,
                         }}>
                             <Checkbox
-                                checked={allUnfinishedSelected}
-                                indeterminate={indeterminate}
+                                checked={selected.length === allChapters.length}
+                                indeterminate={selected.length > 0 && selected.length < allChapters.length}
                                 onChange={toggleSelectAll}
                                 disabled={unfinished.length === 0}
-                                icon={<CheckBoxOutlineBlankIcon />}
-                                checkedIcon={<CheckBoxIcon />}
-                                indeterminateIcon={<IndeterminateCheckBoxIcon />}
                                 size="small"
                             />
-                            <Typography variant="body2" sx={{ flex: 1, fontWeight: 600 }}>
+                            <Typography variant="body2" sx={{flex: 1, fontWeight: 600}}>
                                 Select All Unfinished
                             </Typography>
                             <Typography variant="caption" color="text.secondary">
-                                {finishedCount}/{sorted.length} finished
+                                {finished.length}/{allChapters.length} finished
                             </Typography>
                         </Box>
 
-                        {/* Chapter list */}
-                        {sorted.map((chapter, idx) => {
-                            const isFinished = !chapter.is_new;
-                            const isChecked = selected.has(chapter.id);
-                            return (
-                                <Box key={chapter.id}>
-                                    {idx > 0 && <Divider />}
+                        {/* Virtualised story list */}
+                        <Box ref={scrollRef} sx={{flex: 1, overflowY: 'auto', minHeight: 0}}>
+                            <Box style={{height: virtualizer.getTotalSize(), position: 'relative'}}>
+                                {virtualizer.getVirtualItems().map(vItem => (
                                     <Box
-                                        sx={{
-                                            display: 'flex', alignItems: 'center', gap: 1.5,
-                                            px: 2, py: 1,
-                                            cursor: isFinished ? 'default' : 'pointer',
-                                            bgcolor: isChecked ? 'action.selected' : 'transparent',
-                                            '&:hover': !isFinished
-                                                ? { bgcolor: isChecked ? 'action.selected' : 'action.hover' }
-                                                : undefined,
-                                            opacity: isFinished ? 0.6 : 1,
-                                            transition: 'background-color 0.15s',
+                                        key={vItem.key}
+                                        data-index={vItem.index}
+                                        ref={virtualizer.measureElement}
+                                        style={{
+                                            position: 'absolute',
+                                            top: 0,
+                                            left: 0,
+                                            width: '100%',
+                                            transform: `translateY(${vItem.start}px)`,
                                         }}
-                                        onClick={() => !isFinished && toggleChapter(chapter.id)}
                                     >
-                                        <Checkbox
-                                            checked={isChecked}
-                                            disabled={isFinished}
-                                            onChange={() => !isFinished && toggleChapter(chapter.id)}
-                                            onClick={e => e.stopPropagation()}
-                                            size="small"
-                                        />
-                                        <Box
-                                            component="img"
-                                            src={chapterImageUrl(chapter.image_asset_path)}
-                                            alt={chapter.title}
-                                            sx={{
-                                                width: 72, height: 40, objectFit: 'cover',
-                                                borderRadius: 1, flexShrink: 0,
-                                                bgcolor: 'action.disabledBackground',
-                                            }}
-                                            onError={(e) => {
-                                                (e.currentTarget as HTMLImageElement).style.display = 'none';
-                                            }}
-                                        />
-                                        <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} noWrap>
-                                            {chapter.title}
-                                        </Typography>
-                                        <Chip
-                                            label={isFinished ? 'Done' : 'Locked'}
-                                            size="small"
-                                            color={isFinished ? 'success' : 'default'}
-                                            variant={isFinished ? 'filled' : 'outlined'}
-                                            sx={{ minWidth: 54, fontSize: '0.7rem', flexShrink: 0 }}
+                                        <StoryChapterRow
+                                            story={sorted[vItem.index]}
+                                            isFirst={vItem.index === 0}
+                                            selected={selected.filter(id =>
+                                                sorted[vItem.index].chapters.some(c => c.id === id)
+                                            )}
+                                            toggleStory={toggleStory}
+                                            toggleChapter={toggleChapter}
                                         />
                                     </Box>
-                                </Box>
-                            );
-                        })}
+                                ))}
+                            </Box>
+                        </Box>
                     </>
                 )}
-                {submitError && (
-                    <Alert severity="error" sx={{ m: 2 }}>{submitError}</Alert>
+
+                {error && (
+                    <Box sx={{px: 2, pb: 1, flexShrink: 0}}>
+                        <Alert severity="error">{error}</Alert>
+                    </Box>
                 )}
             </DialogContent>
-            <DialogActions sx={{ gap: 1 }}>
-                <Typography variant="caption" color="text.secondary" sx={{ flex: 1, pl: 1 }}>
-                    {selected.size} chapter{selected.size !== 1 ? 's' : ''} selected
-                </Typography>
-                <Button onClick={() => onClose(true)} disabled={submitting}>Cancel</Button>
-                <Button
-                    variant="contained"
-                    onClick={handleUnlock}
-                    disabled={selected.size === 0 || submitting}
-                    startIcon={submitting ? <CircularProgress size={16} color="inherit" /> : undefined}
-                >
-                    {submitting ? 'Unlocking…' : `Unlock (${selected.size})`}
-                </Button>
-            </DialogActions>
+
+            <ModalDialogActions
+                selected={selected}
+                amount={1}
+                post={async () => {
+                    const toUnlock = selected.filter(id => {
+                        const c = allChapters.find(ch => ch.id === id);
+                        return c?.is_new;
+                    });
+                    if (toUnlock.length > 0) {
+                        await callBuilder(modal?.endpoint ?? '', {master_ids: toUnlock});
+                    }
+                }}
+                onApply={() => refetch(config.name)}
+                onClose={cancel => {
+                    closeModal(cancel);
+                    if (!cancel) refetch(config.name);
+                }}
+                disabled={false}
+                setError={setError}
+            />
         </Dialog>
     );
 }

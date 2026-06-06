@@ -9,34 +9,28 @@ import Typography from '@mui/material/Typography';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import { BackgroundThumbnail } from './Thumbnail';
-import { authFetch, callBuilder } from './builderApi';
-import type { BackgroundEntry, ModalConfig } from './types';
+import { callBuilder } from './builderApi';
+import { useBuilderStore, selectBackgrounds } from './store';
 
-interface BackgroundSelectModalProps {
-    config: ModalConfig & { kind: 'background' };
-    onClose: (cancel: boolean) => void;
-}
+export default function BackgroundSelectModal() {
+    const modal       = useBuilderStore(s => s.modal);
+    const { data: backgrounds, loading: bgLoading, error: bgError } = useBuilderStore(selectBackgrounds);
+    const closeModal  = useBuilderStore(s => s.closeModal);
 
-export default function BackgroundSelectModal({ config, onClose }: BackgroundSelectModalProps) {
-    const [backgrounds, setBackgrounds] = useState<BackgroundEntry[]>([]);
-    const [fetchError, setFetchError] = useState<string | null>(null);
     const [selected, setSelected] = useState<string | null>(null);
-
-    const [loading, setLoading] = useState<'apply' | 'confirm' | null>(null);
+    const [loading, setLoading]   = useState<'apply' | 'confirm' | null>(null);
     const [postError, setPostError] = useState<string | null>(null);
-    const [applied, setApplied] = useState(false);
+    const [applied, setApplied]   = useState(false);
 
-    useEffect(() => {
-        authFetch<BackgroundEntry[]>('/webui/user/background', { l: 'en' })
-            .then(setBackgrounds)
-            .catch(() => setFetchError('Failed to load backgrounds'));
-    }, []);
+    const config = modal?.kind === 'background' ? modal : null;
 
     useEffect(() => {
         if (!applied) return;
         const t = setTimeout(() => setApplied(false), 2000);
         return () => clearTimeout(t);
     }, [applied]);
+
+    if (!config) return null;
 
     const busy = loading !== null;
 
@@ -47,7 +41,7 @@ export default function BackgroundSelectModal({ config, onClose }: BackgroundSel
         setApplied(false);
         try {
             await callBuilder(config.endpoint, { background: selected });
-            if (mode === 'confirm') onClose(false);
+            if (mode === 'confirm') closeModal(false);
             else setApplied(true);
         } catch (e) {
             setPostError(e instanceof Error ? e.message : 'Error');
@@ -57,7 +51,7 @@ export default function BackgroundSelectModal({ config, onClose }: BackgroundSel
     };
 
     return (
-        <Dialog open onClose={() => onClose(true)} maxWidth="lg" fullWidth>
+        <Dialog open onClose={() => closeModal(true)} maxWidth="lg" fullWidth>
             <DialogTitle color="text.primary">{config.title}</DialogTitle>
             <DialogContent>
                 <Button
@@ -69,9 +63,9 @@ export default function BackgroundSelectModal({ config, onClose }: BackgroundSel
                     All Backgrounds
                 </Button>
 
-                {fetchError ? (
-                    <Alert severity="error">{fetchError}</Alert>
-                ) : backgrounds.length === 0 ? (
+                {bgError ? (
+                    <Alert severity="error">{bgError}</Alert>
+                ) : bgLoading ? (
                     <Box sx={{ display: 'flex', justifyContent: 'center', py: 4 }}>
                         <CircularProgress />
                     </Box>
@@ -91,25 +85,13 @@ export default function BackgroundSelectModal({ config, onClose }: BackgroundSel
                 {postError && <Alert severity="error" sx={{ mt: 2 }}>{postError}</Alert>}
             </DialogContent>
             <DialogActions sx={{ justifyContent: 'space-between' }}>
-                <Button onClick={() => onClose(true)} disabled={busy} variant="contained" color="error">Cancel</Button>
+                <Button onClick={() => closeModal(true)} disabled={busy} variant="contained" color="error">Cancel</Button>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    {applied && (
-                        <Typography variant="caption" color="success.main" sx={{ fontWeight: 'bold' }}>
-                            ✓ Applied
-                        </Typography>
-                    )}
-                    <Button
-                        onClick={() => post('apply')}
-                        variant="outlined"
-                        disabled={busy || selected === null}
-                    >
+                    {applied && <Typography variant="caption" color="success.main" sx={{ fontWeight: 'bold' }}>✓ Applied</Typography>}
+                    <Button onClick={() => post('apply')} variant="outlined" disabled={busy || selected === null}>
                         {loading === 'apply' ? <CircularProgress size={20} /> : 'Apply'}
                     </Button>
-                    <Button
-                        onClick={() => post('confirm')}
-                        variant="contained"
-                        disabled={busy || selected === null}
-                    >
+                    <Button onClick={() => post('confirm')} variant="contained" disabled={busy || selected === null}>
                         {loading === 'confirm' ? <CircularProgress size={20} /> : 'Confirm'}
                     </Button>
                 </Box>

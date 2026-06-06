@@ -1,59 +1,65 @@
 import { useState, useMemo } from 'react';
 import Box from '@mui/material/Box';
+import Button from '@mui/material/Button';
 import MemberSelect from './MemberSelect';
 import { MemberThumbnail } from './Thumbnail';
-import type {MemberEntry, ModalConfig} from './types';
-import Button from "@mui/material/Button";
-import {unfoldSelected} from "./utils.ts";
-import {callBuilder} from "./builderApi.ts";
+import type { MemberEntry } from './types';
+import { unfoldSelected } from './utils';
+import { callBuilder } from './builderApi';
+import { useBuilderStore, selectMembers } from './store';
 
 function memberDisabled(endpoint: string, member: MemberEntry) {
     const action = endpoint.split('/').pop();
-    if (action === 'unlock_love_panel') return member.is_love_panel_maxed;
-    if (action === 'add_bond') return member.is_love_level_maxed;
+    if (action === 'unlock_love_panel')   return member.is_love_panel_maxed;
+    if (action === 'add_bond')            return member.is_love_level_maxed;
     if (action === 'finish_member_story') return member.is_all_story_unlocked;
     return false;
 }
 
-function removeDisabled(endpoint: string, members: MemberEntry[], selectedCards: number[]): number[] {
-    return selectedCards.filter(id => {
+function removeDisabled(endpoint: string, members: MemberEntry[], ids: number[]): number[] {
+    return ids.filter(id => {
         const m = members.find(m => m.member_id === id);
         return m !== undefined && !memberDisabled(endpoint, m);
-    })
+    });
 }
 
-interface MemberSelectModalProps {
-    config: ModalConfig & { kind: 'member' };
-    members: MemberEntry[];
-    onClose: (cancel: boolean) => void;
-    onApply: () => void;
-}
+export default function MemberSelectModal() {
+    const modal      = useBuilderStore(s => s.modal);
+    const members    = useBuilderStore(selectMembers).data;
+    const closeModal = useBuilderStore(s => s.closeModal);
+    const refetch    = useBuilderStore(s => s.refetch);
 
-export default function MemberSelectModal({ config, members, onApply, onClose }: MemberSelectModalProps) {
     const [selected, setSelected] = useState<string | null>(null);
 
-    // Index by member_id so thumbnails can look up the full entry quickly
+    const config = modal?.kind === 'member' ? modal : null;
+
     const memberById = useMemo(
         () => new Map(members.map(m => [m.member_id, m])),
         [members],
     );
 
+    if (!config) return null;
+
     return (
         <MemberSelect
             config={config}
             members={members}
-            onClose={onClose}
+            onClose={cancel => closeModal(cancel)}
+            onApply={() => refetch('members')}
             onGroupChange={() => setSelected(null)}
             onSelect={setSelected}
-            onApply={onApply}
             selected={selected}
             tabulate={false}
-            post={async (amount: number) => {
-                const toUnlock = removeDisabled(config.endpoint, members, unfoldSelected(members, selected, 'member_id'));
+            post={async (amount) => {
+                const toUnlock = removeDisabled(
+                    config.endpoint,
+                    members,
+                    unfoldSelected(members, selected, 'member_id'),
+                );
                 if (toUnlock.length > 0) {
                     await callBuilder(config.endpoint, {
                         [`${config.kind}_master_ids`]: toUnlock,
-                        amount
+                        amount,
                     });
                 }
             }}
@@ -75,7 +81,7 @@ export default function MemberSelectModal({ config, members, onApply, onClose }:
                             <MemberThumbnail
                                 key={m.member_id}
                                 item={entry}
-                                selected={!disabled && selected === String(0) || String(selected) === g.group_id || selected === String(m.member_id)}
+                                selected={!disabled && (selected === String(0) || String(selected) === g.group_id || selected === String(m.member_id))}
                                 onSelect={() => setSelected(String(m.member_id))}
                                 disabled={disabled}
                             />

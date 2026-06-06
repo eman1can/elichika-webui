@@ -1,26 +1,28 @@
 import { useState } from 'react';
 import CardSelect from './CardSelect';
 import { SuitThumbnail } from './Thumbnail';
-import type {SuitEntry, ModalConfig} from './types';
-import {callBuilder} from "./builderApi.ts";
-import {unfoldSelected} from "./utils";
+import type { SuitEntry } from './types';
+import { callBuilder } from './builderApi';
+import { unfoldSelected } from './utils';
+import { useBuilderStore, selectSuits } from './store';
 
-interface SuitSelectModalProps {
-    config: ModalConfig & { kind: 'suit' };
-    suits: SuitEntry[];
-    onClose: (cancel: boolean) => void;
-    onApply: () => void;
-}
-
-function removeDisabled(suits: SuitEntry[], selectedSuits: number[]): number[] {
-    return selectedSuits.filter(id => {
-        const c = suits.find(c => c.suit_id === id);
-        return c !== undefined && c.owned === false;
+function removeDisabled(suits: SuitEntry[], ids: number[]): number[] {
+    return ids.filter(id => {
+        const s = suits.find(s => s.suit_id === id);
+        return s !== undefined && !s.owned;
     });
 }
 
-export default function SuitSelectModal({ config, suits, onApply, onClose }: SuitSelectModalProps) {
+export default function SuitSelectModal() {
+    const modal      = useBuilderStore(s => s.modal);
+    const suits      = useBuilderStore(selectSuits).data;
+    const closeModal = useBuilderStore(s => s.closeModal);
+    const refetch    = useBuilderStore(s => s.refetch);
+
     const [selected, setSelected] = useState<string | null>(null);
+
+    const config = modal?.kind === 'suit' ? modal : null;
+    if (!config) return null;
 
     return (
         <CardSelect
@@ -28,34 +30,36 @@ export default function SuitSelectModal({ config, suits, onApply, onClose }: Sui
             items={suits}
             selected={selected}
             onSelect={setSelected}
-            onClose={onClose}
-            onApply={onApply}
-            post={async (amount: number) => {
-                const toUnlock = removeDisabled(suits, unfoldSelected(suits, selected, 'suit_id'));
+            onClose={cancel => closeModal(cancel)}
+            onApply={() => refetch('suits')}
+            post={async (amount) => {
+                const toUnlock = removeDisabled(
+                    suits,
+                    unfoldSelected(suits, selected, 'suit_id'),
+                );
                 if (toUnlock.length > 0) {
                     await callBuilder(config.endpoint, {
                         [`${config.kind}_master_ids`]: toUnlock,
-                        amount
+                        amount,
                     });
                 }
             }}
             renderItems={memberId =>
                 suits
-                    .filter(c => c.member_id === memberId)
+                    .filter(s => s.member_id === memberId)
                     .sort((a, b) => a.suit_id - b.suit_id)
-                    .map(c => (
+                    .map(s => (
                         <SuitThumbnail
-                            key={c.suit_id}
-                            item={c}
-                            selected={
-                            !c.owned && (
+                            key={s.suit_id}
+                            item={s}
+                            selected={!s.owned && (
                                 selected === '0' ||
-                                selected === String(c.group_id).padStart(3, '0') ||
-                                selected === String(c.member_id) ||
-                                selected === String(c.suit_id))
-                            }
-                            disabled={c.owned}
-                            onSelect={() => { if (!c.owned) setSelected(String(c.suit_id)); }}
+                                selected === String(s.group_id).padStart(3, '0') ||
+                                selected === String(s.member_id) ||
+                                selected === String(s.suit_id)
+                            )}
+                            disabled={s.owned}
+                            onSelect={() => { if (!s.owned) setSelected(String(s.suit_id)); }}
                         />
                     ))
             }

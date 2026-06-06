@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -7,14 +7,13 @@ import Tab from '@mui/material/Tab';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
-import DialogActions from '@mui/material/DialogActions';
-import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import Typography from '@mui/material/Typography';
 import NumberField from '../NumberField';
 import { type Group, groupsFromMembers } from './types';
 import type { MemberInfo, ModalConfig } from './types';
 import {decodeHtml} from "../../utils.ts";
+import ModalDialogActions from "../ModalDialogActions.tsx";
 
 export interface MemberSelectProps {
     config: ModalConfig & { kind: 'member' | 'card' | 'suit' | 'voice' };
@@ -45,38 +44,9 @@ export default function MemberSelect({
 }: MemberSelectProps) {
     const [groupTab, setGroupTab] = useState(0);
     const [amount, setAmount] = useState(config.withAmount?.min ?? 1);
-    const [loading, setLoading] = useState<'apply' | 'confirm' | null>(null);
     const [error, setError] = useState<string | null>(null);
-    const [applied, setApplied] = useState(false);
-
-    useEffect(() => {
-        if (!applied) return;
-        const t = setTimeout(() => setApplied(false), 2000);
-        return () => clearTimeout(t);
-    }, [applied]);
 
     const groups = useMemo(() => groupsFromMembers(members), [members]);
-    const busy = loading !== null;
-
-    const postInternal = async (mode: 'apply' | 'confirm') => {
-        if (selected === null) return;
-        setLoading(mode);
-        setError(null);
-        setApplied(false);
-        try {
-            await post(amount);
-            if (mode === 'confirm') {
-                onClose(false);
-            } else {
-                onApply();
-                setApplied(true);
-            }
-        } catch (e) {
-            setError(e instanceof Error ? e.message : 'Error');
-        } finally {
-            setLoading(null);
-        }
-    };
 
     return (
         <Dialog open onClose={() => onClose(true)} maxWidth="xl" fullWidth>
@@ -138,30 +108,15 @@ export default function MemberSelect({
                     </Box>
                 )}
             </DialogContent>
-            <DialogActions sx={{ justifyContent: 'space-between' }}>
-                <Button onClick={() => onClose(true)} disabled={busy} variant="contained" color="error">Cancel</Button>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    {applied && (
-                        <Typography variant="caption" color="success.main" sx={{ fontWeight: 'bold' }}>
-                            ✓ Applied
-                        </Typography>
-                    )}
-                    <Button
-                        onClick={() => postInternal('apply')}
-                        variant="outlined"
-                        disabled={busy || selected === null || (config.withAmount ? amount < 1 : false)}
-                    >
-                        {loading === 'apply' ? <CircularProgress size={20} /> : 'Apply'}
-                    </Button>
-                    <Button
-                        onClick={() => postInternal('confirm')}
-                        variant="contained"
-                        disabled={busy || selected === null || (config.withAmount ? amount < 1 : false)}
-                    >
-                        {loading === 'confirm' ? <CircularProgress size={20} /> : 'Confirm'}
-                    </Button>
-                </Box>
-            </DialogActions>
+            <ModalDialogActions
+                selected={selected}
+                amount={amount}
+                post={post}
+                onApply={onApply}
+                onClose={onClose}
+                disabled={config.withAmount ? amount < 1 : false}
+                setError={setError}
+            />
         </Dialog>
     );
 }

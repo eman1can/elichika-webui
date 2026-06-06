@@ -1,4 +1,4 @@
-import {useState, useEffect} from 'react';
+import {useState, useEffect, type ReactNode, type SetStateAction, type Dispatch} from 'react';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
 import Typography from '@mui/material/Typography';
@@ -12,259 +12,250 @@ import TextField from '@mui/material/TextField';
 import Button from '@mui/material/Button';
 import Alert from '@mui/material/Alert';
 import CircularProgress from '@mui/material/CircularProgress';
-import FormControlLabel from '@mui/material/FormControlLabel';
-import Checkbox from '@mui/material/Checkbox';
 import InputAdornment from '@mui/material/InputAdornment';
 import PersonIcon from '@mui/icons-material/Person';
 import AdminPanelSettingsIcon from '@mui/icons-material/AdminPanelSettings';
 import DeveloperIcon from '@mui/icons-material/DeveloperMode';
-import {Stack} from "@mui/material";
-import {useLocation, useNavigate} from "react-router";
-import {type AccountInfo, type AuthInfo, loadStoredAuth} from "../auth.ts";
+import WifiOffIcon from '@mui/icons-material/WifiOff';
+import {Stack} from '@mui/material';
+import {useNavigate} from 'react-router';
+import {type AccountInfo, useAuth} from '../auth.ts';
+import { useSearchParams } from 'react-router';
 
 export type Mode = 'user' | 'admin' | 'developer';
 
-export const LS_USER_KEY = 'webui_user_auth';
-export const LS_ADMIN_KEY = 'webui_admin_auth';
-export const LS_DEVELOPER_KEY = 'webui_developer_auth';
+const BASE = import.meta.env.VITE_ELICHIKA_SERVER_URL ?? '';
 
-const LS_KEY_MAP: Record<Mode, string> = {
-    user: LS_USER_KEY,
-    admin: LS_ADMIN_KEY,
-    developer: LS_DEVELOPER_KEY
+const LoggedInUserDisplay = ({user}: Readonly<{ user: AccountInfo }>): ReactNode => {
+    return (
+        <Stack direction="row" sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+            <img
+                style={{maxWidth: '25%', maxHeight: '75px'}}
+                alt={`${user.image_asset_path} image`}
+                src={`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/image?image_asset_path=${encodeURIComponent(user.image_asset_path ?? '')}`}
+            />
+            <Stack direction="column"
+                   sx={{ml: 2, width: '75%', alignItems: 'flex-start', justifyContent: 'center'}}>
+                <Typography
+                    color="text.primary">{user.user_id} - {user.name}</Typography>
+                <Typography>Rank: {user.rank} - Exp: {user.exp}</Typography>
+                <Typography variant="subtitle2" color="text.secondary" sx={{mr: 1}}>
+                    Last Login: {new Date((user.last_login_at ?? 0) * 1000).toLocaleDateString()}
+                </Typography>
+            </Stack>
+        </Stack>
+    )
+}
+
+const AccountSelectDisplay = ({ userId, setUserId }: Readonly<{ userId: string, setUserId: Dispatch<SetStateAction<string>> }>) => {
+    const [accounts, setAccounts] = useState<AccountInfo[]>([]);
+    const [accountsLoading, setAccountsLoading] = useState(true);
+
+    useEffect(() => {
+        const fetchAccounts = async () => {
+            try {
+                const r = await fetch(`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/accounts`, {credentials: 'include'});
+                const data: AccountInfo[] = await r.json().catch(() => []);
+                const list = data ?? [];
+                setAccounts(list);
+                if (list.length > 0) {
+                    setUserId(prev => prev || `${list[0].user_id}`);
+                }
+            } catch {
+                setAccounts([]);
+            } finally {
+                setAccountsLoading(false);
+            }
+        }
+        fetchAccounts().then(() => {});
+    }, [setUserId]);
+
+    return (
+        <FormControl fullWidth>
+            <InputLabel id="user-id-label">User</InputLabel>
+            <Select
+                labelId="user-id-label"
+                value={userId}
+                label="User"
+                onChange={e => {
+                    setUserId(`${e.target.value}`)
+                }}
+                disabled={accountsLoading}
+                startAdornment={
+                    accountsLoading
+                        ? <InputAdornment position="start"><CircularProgress
+                            size={16}/></InputAdornment>
+                        : undefined
+                }
+            >
+                {!accountsLoading && accounts.length === 0 && (
+                    <MenuItem value="" disabled>No accounts found</MenuItem>
+                )}
+                {accounts.map(a => (
+                    <MenuItem key={a.user_id} value={a.user_id}>
+                        <Stack direction="row"
+                               sx={{alignItems: 'center', justifyContent: 'space-between'}}>
+                            <img
+                                style={{maxWidth: '25%', maxHeight: '75px'}}
+                                alt={`${a.image_asset_path} image`}
+                                src={`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/image?image_asset_path=${encodeURIComponent(a.image_asset_path)}`}
+                            />
+                            <Stack direction="column"
+                                   sx={{
+                                       ml: 2,
+                                       width: '75%',
+                                       alignItems: 'center',
+                                       justifyContent: 'space-between'
+                                   }}>
+                                <Typography
+                                    color="text.primary">{a.user_id} - {a.name}</Typography>
+                                <Typography>Rank: {a.rank} - Exp: {a.exp}</Typography>
+                                <Typography variant="subtitle2" color="text.secondary" sx={{mr: 1}}>
+                                    Last Login: {new Date(a.last_login_at * 1000).toLocaleDateString()}
+                                </Typography>
+                            </Stack>
+                        </Stack>
+                    </MenuItem>
+                ))}
+            </Select>
+        </FormControl>
+    );
 }
 
 export default function LoginPage() {
     const navigate = useNavigate();
-    const location = useLocation();
-
-    const [auth, setAuth] = useState<{ user?: AuthInfo; admin?: AuthInfo, developer?: AuthInfo }>(loadStoredAuth);
-    const [mode, setMode] = useState<Mode>('user');
+    const [searchParams, setSearchParams] = useSearchParams();
     useEffect(() => {
-        const last = location.state?.from?.pathname ?? '/user';
-        setMode(last.slice(1))
-    }, [location]);
+        if (searchParams.get('mode') === '') {
+            setSearchParams(prev => ({ ...prev, mode: 'user' }));
+        }
+    }, [searchParams, setSearchParams]);
 
-    const [userId, setUserId] = useState<number>(-1);
-    const [password, setPassword] = useState('');
-    const [saveLogin, setSaveLogin] = useState(import.meta.env.VITE_DEFAULT_SAVE_LOGIN === 'true');
+    const auth     = useAuth();
+
+    const mode = searchParams.get('mode') as Mode ?? "user";
+
+    const [userId, setUserId]       = useState<string>('');
+    const [password, setPassword]   = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError]         = useState<string | null>(null);
 
-    const [accounts, setAccounts] = useState<AccountInfo[]>([]);
-    const [accountsLoading, setAccountsLoading] = useState(true);
-    useEffect(() => {
-        fetch(`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/user/list_accounts`)
-            .then(r => r.json())
-            .then((data: AccountInfo[]) => {
-                const list = data ?? [];
-                setAccounts(list);
-                if (list.length > 0 && userId === -1) {
-                    setUserId(list[0].user_id);
-                }
-            })
-            .catch(() => setAccounts([]))
-            .finally(() => setAccountsLoading(false));
-    }, [userId]);
+    const isAuthenticated = auth.authenticated && auth[mode];
 
     const handleModeChange = (_: React.MouseEvent<HTMLElement>, next: Mode | null) => {
         if (!next) return;
-        setMode(next);
+        setSearchParams(prev => ({ ...prev, mode: next }));
         setPassword('');
         setError(null);
     };
 
     const handleSubmit = async () => {
-        if (auth[mode]) {
-            navigate(`/${mode}`, { replace: true });
-        } else {
-            setError(null);
-            setIsLoading(true);
-            try {
-                const formData = new FormData();
-                formData.append('username', mode === 'user' ? `${userId}` : 'admin');
-                formData.append('password', password);
+        if (isAuthenticated) {
+            navigate(`/${mode}`, {replace: true});
+            return;
+        }
+        setError(null);
+        setIsLoading(true);
+        try {
+            const username = mode === 'user' ? `${userId}` : mode;
+            const formData = new FormData();
+            formData.append('username', username ?? '');
+            formData.append('password', password);
 
-                const res = await fetch(`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/login`, {
-                    method: 'POST',
-                    body: formData
-                });
-                if (!res.ok) throw new Error(`Server error: ${res.status}`);
-                const data: { response?: string; error?: string } = await res.json();
+            const res = await fetch(`${BASE}/webui/login`, {
+                method: 'POST',
+                credentials: 'include',
+                body: formData,
+            });
+            if (!res.ok) throw new Error(`Server error: ${res.status}`);
+            const data: {error?: string | null} = await res.json();
 
-                if (data.error) {
-                    setError(data.error);
-                } else if (data.response) {
-                    console.log(accounts, userId, accounts.find(a => a.user_id === userId) )
-                    localStorage.setItem(LS_KEY_MAP[mode], JSON.stringify({
-                        sessionKey: data.response,
-                        user: mode === 'user' ? accounts.find(a => a.user_id === userId) : undefined,
-                        stayLoggedIn: saveLogin
-                    }));
-                    navigate(`/${mode}`, { replace: true });
-                }
-            } catch (e: unknown) {
-                setError(e instanceof Error ? e.message : 'Unexpected error');
-            } finally {
-                setIsLoading(false);
+            if (data.error) {
+                setError(data.error);
+            } else {
+                navigate(`/${mode}`, {replace: true});
             }
+        } catch (e: unknown) {
+            setError(e instanceof Error ? e.message : 'Unexpected error');
+        } finally {
+            setIsLoading(false);
         }
     };
 
-    const handleLogout = () => {
-        localStorage.removeItem(LS_KEY_MAP[mode]);
-        setAuth(prev => ({ ...prev, [mode]: undefined }));
-    }
-
-    const canSubmit = !isLoading && (mode === 'admin' || (!!userId && !accountsLoading));
+    const canSubmit = !isLoading && !auth.loading && (mode === 'admin' || mode === 'developer' || !!userId);
 
     return (
-        <Box
-            sx={{
-                display: 'flex',
-                justifyContent: 'center',
-                alignItems: 'center',
-                minHeight: '100vh',
-                bgcolor: 'background.default',
-            }}
-        >
+        <Box sx={{display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100vh', bgcolor: 'background.default'}}>
             <Paper elevation={3} sx={{p: 4, width: '50%', display: 'flex', flexDirection: 'column', gap: 3}}>
-                <Typography variant="h5" align="center" sx={{ fontWeight: 'bold' }}>
+                <Typography variant="h5" align="center" sx={{fontWeight: 'bold'}}>
                     Elichika WebUI
                 </Typography>
 
+                {auth.online === false && (
+                    <Alert severity="error" icon={<WifiOffIcon/>}>
+                        Server is Offline — retrying&hellip;
+                    </Alert>
+                )}
+
                 <Box sx={{display: 'flex', justifyContent: 'center'}}>
-                    <ToggleButtonGroup
-                        value={mode}
-                        exclusive
-                        onChange={handleModeChange}
-                        color={mode === 'admin' ? 'secondary' : 'primary'}
-                    >
+                    <ToggleButtonGroup value={mode} exclusive onChange={handleModeChange}
+                        color={mode === 'admin' ? 'secondary' : 'primary'}>
                         <ToggleButton value="user" sx={{px: 3}}>
-                            <PersonIcon sx={{mr: 1}} fontSize="small"/>
-                            User
+                            <PersonIcon sx={{mr: 1}} fontSize="small"/> User
                         </ToggleButton>
                         <ToggleButton value="admin" sx={{px: 3}}>
-                            <AdminPanelSettingsIcon sx={{mr: 1}} fontSize="small"/>
-                            Admin
+                            <AdminPanelSettingsIcon sx={{mr: 1}} fontSize="small"/> Admin
                         </ToggleButton>
                         <ToggleButton value="developer" sx={{px: 3}}>
-                            <DeveloperIcon sx={{mr: 1}} fontSize="small"/>
-                            Developer
+                            <DeveloperIcon sx={{mr: 1}} fontSize="small"/> Developer
                         </ToggleButton>
                     </ToggleButtonGroup>
                 </Box>
 
-                {!auth[mode] && mode === 'user' && (
-                    <FormControl fullWidth>
-                        <InputLabel id="user-id-label">User</InputLabel>
-                        <Select
-                            labelId="user-id-label"
-                            value={userId}
-                            label="User"
-                            onChange={e => setUserId(e.target.value)}
-                            disabled={accountsLoading}
-                            startAdornment={
-                                accountsLoading
-                                    ? <InputAdornment position="start"><CircularProgress size={16}/></InputAdornment>
-                                    : undefined
-                            }
-                        >
-                            {!accountsLoading && accounts.length === 0 && (
-                                <MenuItem value="" disabled>No accounts found</MenuItem>
-                            )}
-                            {accounts.map(a => (
-                                <MenuItem key={a.user_id} value={a.user_id}>
-                                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                                        <img
-                                            style={{maxWidth: '25%', maxHeight: '75px'}}
-                                            alt={`${a.image_asset_path} image`}
-                                            src={`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/image?image_asset_path=${encodeURIComponent(a.image_asset_path)}`}
-                                        />
-                                        <Stack direction="column" sx={{ml: 2, width: '75%', alignItems: 'center', justifyContent: 'space-between'}}>
-                                            <Typography
-                                                color="text.primary">{a.user_id} - {a.name}</Typography>
-                                            <Typography>Rank: {a.rank} - Exp: {a.exp}</Typography>
-                                            <Typography variant="subtitle2" color="text.secondary" sx={{mr: 1}}>
-                                                Last Login: {new Date(a.last_login_at * 1000).toLocaleDateString()}
-                                            </Typography>
-                                        </Stack>
-                                    </Stack>
-                                </MenuItem>
-                            ))}
-                        </Select>
-                    </FormControl>
-                )}
-                {auth[mode] && mode === 'user' && (
-                    <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
-                        <img
-                            style={{maxWidth: '25%', maxHeight: '75px'}}
-                            alt={`${auth[mode].user?.image_asset_path} image`}
-                            src={`${import.meta.env.VITE_ELICHIKA_SERVER_URL}/webui/image?image_asset_path=${encodeURIComponent(auth[mode].user?.image_asset_path ?? '')}`}
-                        />
-                        <Stack direction="column"
-                               sx={{ml: 2, width: '75%', alignItems: 'flex-start', justifyContent: 'center' }}>
-                            <Typography
-                                color="text.primary">{auth[mode].user?.user_id} - {auth[mode].user?.name}</Typography>
-                            <Typography>Rank: {auth[mode].user?.rank} - Exp: {auth[mode].user?.exp}</Typography>
-                            <Typography variant="subtitle2" color="text.secondary" sx={{mr: 1}}>
-                                Last Login: {new Date((auth[mode].user?.last_login_at ?? 0) * 1000).toLocaleDateString()}
-                            </Typography>
-                        </Stack>
-                    </Stack>
+                {/* User picker — only shown for user mode when not yet logged in */}
+                {!isAuthenticated && mode === 'user' && (
+                    <AccountSelectDisplay userId={`${userId}`} setUserId={setUserId}/>
                 )}
 
-                {!auth[mode] && (
+                {/* Logged-in user info display */}
+                {isAuthenticated && mode === 'user' && auth.user && (
+                    <LoggedInUserDisplay user={auth.user} />
+                )}
+
+                {/* Password field — only when not logged in */}
+                {!isAuthenticated && (
                     <TextField
-                        label={mode === 'user' ? 'Password' : `${mode.charAt(0).toUpperCase() + mode.slice(1)} Password`}
-                        type="password"
-                        value={password}
+                        label={mode === 'user' ? 'Password' : `${mode?.charAt(0)?.toUpperCase() + mode?.slice(1)} Password`}
+                        type="password" value={password}
                         onChange={e => setPassword(e.target.value)}
-                        onKeyDown={e => {
-                            if (e.key === 'Enter' && canSubmit) handleSubmit();
-                        }}
+                        onKeyDown={e => { if (e.key === 'Enter' && canSubmit) handleSubmit(); }}
                         fullWidth
-                        helperText={mode === 'user' ? 'For accounts with no password, just click Login.' : 'Default is empty — just click Login.'}
+                        helperText={mode === 'user'
+                            ? 'For accounts with no password, just click Login.'
+                            : 'Default is empty — just click Login.'}
                         autoComplete="current-password"
-                    />
-                )}
-
-                {!auth[mode] && (
-                    <FormControlLabel
-                        control={
-                            <Checkbox
-                                checked={saveLogin}
-                                onChange={e => setSaveLogin(e.target.checked)}
-                                color={mode === 'admin' ? 'secondary' : 'primary'}
-                            />
-                        }
-                        label="Save login info"
                     />
                 )}
 
                 {error && <Alert severity="error">{error}</Alert>}
 
-                <Button
-                    variant="contained"
-                    color={mode === 'admin' ? 'secondary' : 'primary'}
-                    onClick={handleSubmit}
-                    disabled={!canSubmit}
-                    fullWidth
-                    size="large"
-                >
-                    {isLoading ? <CircularProgress size={24} color="inherit"/> : (auth[mode] ? 'Resume' : 'Login')}
-                </Button>
-                {auth[mode] && (
-                    <Button
-                        variant="contained"
-                        color={mode === 'admin' ? 'secondary' : 'primary'}
-                        onClick={handleLogout}
-                        disabled={!canSubmit}
-                        fullWidth
-                        size="large"
-                    >
-                        Logout
-                    </Button>
+                {auth.loading ? (
+                    <Box sx={{display: 'flex', justifyContent: 'center'}}><CircularProgress/></Box>
+                ) : (
+                    <>
+                        <Button variant="contained" color={mode === 'admin' ? 'secondary' : 'primary'}
+                            onClick={handleSubmit} disabled={!canSubmit} fullWidth size="large">
+                            {isLoading
+                                ? <CircularProgress size={24} color="inherit"/>
+                                : isAuthenticated ? 'Resume' : 'Login'}
+                        </Button>
+                        {isAuthenticated && (
+                            <Button variant="outlined" color={mode === 'admin' ? 'secondary' : 'primary'}
+                                onClick={auth.logout} disabled={isLoading} fullWidth size="large">
+                                Logout
+                            </Button>
+                        )}
+                    </>
                 )}
             </Paper>
         </Box>

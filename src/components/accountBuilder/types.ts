@@ -1,3 +1,5 @@
+import type {DataKey} from "./store.ts";
+
 export interface UserInfo {
     money: number;
     experience: number;
@@ -63,11 +65,22 @@ export interface NaviVoiceEntry {
     owned: boolean;
 }
 
-export interface MainStoryChapter {
+export interface StoryChapter {
     id: number;
+    chapter: number;
     title: string;
+    description: string;
     image_asset_path: string;
     is_new: boolean;
+}
+
+export interface StoryEntry {
+    id: number;
+    title: string;
+    description: string;
+    display_order: number;
+    image_asset_path: string;
+    chapters: Array<StoryChapter>;
 }
 
 export interface Group {
@@ -99,8 +112,7 @@ export type ModalConfig =
     | { kind: 'suit'; title: string; endpoint: string; withAmount?: null }
     | { kind: 'background'; title: string; endpoint: string }
     | { kind: 'voice'; title: string; endpoint: string; withAmount?: null }
-    | { kind: 'story'; title: string }
-    | { kind: 'event_story'; title: string };
+    | { kind: 'story'; title: string; endpoint: string; name: DataKey };
 
 export interface EventEntry {
     id: number;

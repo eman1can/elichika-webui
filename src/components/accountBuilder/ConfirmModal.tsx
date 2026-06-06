@@ -11,19 +11,19 @@ import Checkbox from '@mui/material/Checkbox';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import { callBuilder } from './builderApi';
-import type { ModalConfig } from './types';
+import { useBuilderStore } from './store';
 
-interface ConfirmModalProps {
-    config: ModalConfig & { kind: 'confirm' };
-    onClose: (cancel: boolean) => void;
-    onApply: () => void;
-}
+export default function ConfirmModal() {
+    const modal      = useBuilderStore(s => s.modal);
+    const closeModal = useBuilderStore(s => s.closeModal);
+    const refetch    = useBuilderStore(s => s.refetch);
 
-export default function ConfirmModal({ config, onClose, onApply }: ConfirmModalProps) {
     const [checked, setChecked] = useState(false);
     const [loading, setLoading] = useState<'apply' | 'confirm' | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    const [error, setError]     = useState<string | null>(null);
     const [applied, setApplied] = useState(false);
+
+    const config = modal?.kind === 'confirm' ? modal : null;
 
     useEffect(() => {
         if (!applied) return;
@@ -31,8 +31,10 @@ export default function ConfirmModal({ config, onClose, onApply }: ConfirmModalP
         return () => clearTimeout(t);
     }, [applied]);
 
+    if (!config) return null;
+
     const canSubmit = !config.requiresCheck || checked;
-    const busy = loading !== null;
+    const busy      = loading !== null;
 
     const post = async (mode: 'apply' | 'confirm') => {
         setLoading(mode);
@@ -43,11 +45,9 @@ export default function ConfirmModal({ config, onClose, onApply }: ConfirmModalP
                 ? { ...config.extraFields, confirm: 'on' }
                 : (config.extraFields ?? {});
             await callBuilder(config.endpoint, extra);
-            if (mode === 'confirm') onClose(false);
-            else {
-                setApplied(true);
-                onApply();
-            }
+            refetch('userInfo');
+            if (mode === 'confirm') closeModal(false);
+            else setApplied(true);
         } catch (e) {
             setError(e instanceof Error ? e.message : 'Error');
         } finally {
@@ -56,8 +56,8 @@ export default function ConfirmModal({ config, onClose, onApply }: ConfirmModalP
     };
 
     return (
-        <Dialog open onClose={() => onClose(true)} maxWidth="xs" fullWidth>
-            <DialogTitle sx={{ color: "text.primary" }}>{config.title}</DialogTitle>
+        <Dialog open onClose={() => closeModal(true)} maxWidth="xs" fullWidth>
+            <DialogTitle sx={{ color: 'text.primary' }}>{config.title}</DialogTitle>
             <DialogContent sx={{ display: 'flex', flexDirection: 'column', gap: 2, pt: '8px !important' }}>
                 <Typography variant="body2" color="text.secondary">{config.description}</Typography>
                 {config.requiresCheck && (
@@ -69,19 +69,13 @@ export default function ConfirmModal({ config, onClose, onApply }: ConfirmModalP
                 {error && <Alert severity="error">{error}</Alert>}
             </DialogContent>
             <DialogActions sx={{ justifyContent: 'space-between' }}>
-                <Button onClick={() => onClose(true)} disabled={busy} variant="contained" color="error">Cancel</Button>
+                <Button onClick={() => closeModal(true)} disabled={busy} variant="contained" color="error">Cancel</Button>
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    {applied && (
-                        <Typography variant="caption" color="success.main" sx={{ fontWeight: 'bold' }}>
-                            ✓ Applied
-                        </Typography>
-                    )}
-                    <Button onClick={() => post('apply')} variant="outlined" color="warning"
-                        disabled={busy || !canSubmit}>
+                    {applied && <Typography variant="caption" color="success.main" sx={{ fontWeight: 'bold' }}>✓ Applied</Typography>}
+                    <Button onClick={() => post('apply')} variant="outlined" color="warning" disabled={busy || !canSubmit}>
                         {loading === 'apply' ? <CircularProgress size={20} /> : 'Apply'}
                     </Button>
-                    <Button onClick={() => post('confirm')} variant="contained" color="warning"
-                        disabled={busy || !canSubmit}>
+                    <Button onClick={() => post('confirm')} variant="contained" color="warning" disabled={busy || !canSubmit}>
                         {loading === 'confirm' ? <CircularProgress size={20} /> : 'Confirm'}
                     </Button>
                 </Box>
