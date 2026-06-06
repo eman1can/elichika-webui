@@ -1,5 +1,5 @@
 import {create} from 'zustand';
-import {authFetch} from './builderApi';
+import {authFetch, callBuilder as apiCallBuilder} from './builderApi';
 import type {
     CardEntry,
     SuitEntry,
@@ -40,6 +40,8 @@ interface FetchConfig {
     params?: Record<string, string>;
 }
 
+const PLATFORM = import.meta.env.VITE_PLATFORM ?? 'a';
+
 const FETCH_CONFIG: Record<DataKey, FetchConfig> = {
     cards: {endpoint: B('card'), params: {l: 'en'}},
     suits: {endpoint: B('suit'), params: {l: 'en'}},
@@ -63,6 +65,11 @@ interface DataSlice {
     userInfo: DataEntry<UserInfo | null>;
     backgrounds: DataEntry<BackgroundEntry[]>;
 
+    locale: string;
+    setLocale: (locale: string) => void;
+
+    /** POST to a builder endpoint, injecting current locale and platform. */
+    callBuilder: (endpoint: string, body?: object) => Promise<string>;
     /** Fetch a single data key. */
     refetch: (key: DataKey) => void;
     /** Fetch all data keys in parallel. */
@@ -91,10 +98,14 @@ export const useBuilderStore = create<BuilderStore>((set, get) => {
     // Generic fetch action for a single key
     function refetch(key: DataKey) {
         const {endpoint, params = {}} = FETCH_CONFIG[key];
+        const locale = get().locale;
+        const mergedParams = 'l' in params
+            ? {...params, l: locale, p: PLATFORM}
+            : {...params, p: PLATFORM};
         set(state => ({
             [key]: {...state[key as keyof DataSlice] as DataEntry<unknown>, loading: true, error: null},
         }));
-        authFetch(endpoint, params)
+        authFetch(endpoint, mergedParams)
             .then(data => set({[key]: {data, loading: false, error: null}}))
             .catch((e: unknown) => {
                 const error = e instanceof Error ? e.message : 'Failed to load';
@@ -114,6 +125,17 @@ export const useBuilderStore = create<BuilderStore>((set, get) => {
         event_story_chapters: emptyEntry<StoryEntry[]>([]),
         userInfo: emptyEntry<UserInfo | null>(null),
         backgrounds: emptyEntry<BackgroundEntry[]>([]),
+
+        locale: 'en',
+        setLocale(locale: string) {
+            set({locale});
+            get().fetchAll();
+        },
+
+        callBuilder(endpoint: string, body: object = {}) {
+            const {locale} = get();
+            return apiCallBuilder(endpoint, body, {l: locale, p: PLATFORM});
+        },
 
         refetch,
         fetchAll() {

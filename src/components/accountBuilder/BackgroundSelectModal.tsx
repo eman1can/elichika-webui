@@ -9,13 +9,13 @@ import Typography from '@mui/material/Typography';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import { BackgroundThumbnail } from './Thumbnail';
-import { callBuilder } from './builderApi';
 import { useBuilderStore, selectBackgrounds } from './store';
 
 export default function BackgroundSelectModal() {
     const modal       = useBuilderStore(s => s.modal);
     const { data: backgrounds, loading: bgLoading, error: bgError } = useBuilderStore(selectBackgrounds);
     const closeModal  = useBuilderStore(s => s.closeModal);
+    const callBuilder = useBuilderStore(s => s.callBuilder);
 
     const [selected, setSelected] = useState<string | null>(null);
     const [loading, setLoading]   = useState<'apply' | 'confirm' | null>(null);

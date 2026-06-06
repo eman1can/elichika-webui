@@ -13,7 +13,7 @@ import Tooltip from '@mui/material/Tooltip';
 import {Stack} from '@mui/material';
 import {useVirtualizer} from '@tanstack/react-virtual';
 
-import {imageUrl, callBuilder} from './builderApi';
+import {imageUrl} from './builderApi';
 import {useBuilderStore, type DataEntry, type DataKey} from './store';
 import ModalDialogActions from '../ModalDialogActions.tsx';
 import type {StoryChapter, StoryEntry} from './types.ts';
@@ -129,9 +129,10 @@ function StoryChapterRow({story, isFirst, selected, toggleStory, toggleChapter}:
 // ── Modal ─────────────────────────────────────────────────────────────────────
 
 export default function StoryModal() {
-    const modal      = useBuilderStore(s => s.modal);
-    const refetch    = useBuilderStore(s => s.refetch);
-    const closeModal = useBuilderStore(s => s.closeModal);
+    const modal       = useBuilderStore(s => s.modal);
+    const refetch     = useBuilderStore(s => s.refetch);
+    const closeModal  = useBuilderStore(s => s.closeModal);
+    const callBuilder = useBuilderStore(s => s.callBuilder);
     const EMPTY_STORIES: DataEntry<StoryEntry[]> = {data: [], loading: false, error: null};
     const stories    = useBuilderStore(
         s => (s[(modal?.kind === 'story' ? modal.name : 'main_story_chapters') as DataKey] as DataEntry<StoryEntry[]>)

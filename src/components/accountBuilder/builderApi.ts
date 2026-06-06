@@ -18,8 +18,10 @@ export async function authFetch<T>(path: string, params: Record<string, string> 
 /**
  * POST to a builder endpoint. Auth is sent via session cookie + ?u= query param.
  */
-export async function callBuilder(endpoint: string, body: object = {}): Promise<string> {
-    const res = await fetch(`${BASE}${endpoint}`, {
+export async function callBuilder(endpoint: string, body: object = {}, params: Record<string, string> = {}): Promise<string> {
+    const qs = new URLSearchParams(params);
+    const url = Object.keys(params).length > 0 ? `${BASE}${endpoint}?${qs}` : `${BASE}${endpoint}`;
+    const res = await fetch(url, {
         method: 'POST',
         credentials: 'include',
         headers: {'Content-Type': 'application/json'},

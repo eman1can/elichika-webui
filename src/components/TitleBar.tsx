@@ -16,26 +16,34 @@ import type { SelectChangeEvent } from '@mui/material';
 interface TitleBarProps {
     userId?: number;
     mode: string;
+    locale: string;
     title: string;
     icon: ReactNode;
     color: 'primary' | 'secondary';
     isMaintenanceMode: boolean;
     onSwitchMode: (mode: string) => void;
+    onLocaleChange: (locale: string) => void;
     onLogout: () => void;
 }
 
 export default function TitleBar({
     userId,
     mode,
+    locale,
     title,
     icon,
     color,
     isMaintenanceMode,
     onSwitchMode,
+    onLocaleChange,
     onLogout,
 }: TitleBarProps) {
     const handleModeChange = (e: SelectChangeEvent) => {
         onSwitchMode(e.target.value);
+    };
+
+    const handleLocaleChange = (e: SelectChangeEvent) => {
+        onLocaleChange(e.target.value);
     };
 
     return (
@@ -59,6 +67,31 @@ export default function TitleBar({
                         size="small"
                     />
                 )}
+
+                {/* Locale selector */}
+                <Select
+                    value={locale}
+                    onChange={handleLocaleChange}
+                    size="small"
+                    sx={{
+                        color: 'inherit',
+                        '.MuiOutlinedInput-notchedOutline': {
+                            borderColor: 'rgba(255,255,255,0.5)',
+                        },
+                        '&:hover .MuiOutlinedInput-notchedOutline': {
+                            borderColor: 'rgba(255,255,255,0.87)',
+                        },
+                        '&.Mui-focused .MuiOutlinedInput-notchedOutline': {
+                            borderColor: 'white',
+                        },
+                        '.MuiSvgIcon-root': { color: 'inherit' },
+                    }}
+                >
+                    <MenuItem value="en">EN</MenuItem>
+                    <MenuItem value="zh">ZH</MenuItem>
+                    <MenuItem value="ko">KO</MenuItem>
+                    <MenuItem value="ja">JA</MenuItem>
+                </Select>
 
                 {/* Mode selector dropdown */}
                 <Select

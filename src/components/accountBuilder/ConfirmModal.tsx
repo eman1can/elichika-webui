@@ -10,13 +10,13 @@ import FormControlLabel from '@mui/material/FormControlLabel';
 import Checkbox from '@mui/material/Checkbox';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
-import { callBuilder } from './builderApi';
 import { useBuilderStore } from './store';
 
 export default function ConfirmModal() {
-    const modal      = useBuilderStore(s => s.modal);
-    const closeModal = useBuilderStore(s => s.closeModal);
-    const refetch    = useBuilderStore(s => s.refetch);
+    const modal       = useBuilderStore(s => s.modal);
+    const closeModal  = useBuilderStore(s => s.closeModal);
+    const refetch     = useBuilderStore(s => s.refetch);
+    const callBuilder = useBuilderStore(s => s.callBuilder);
 
     const [checked, setChecked] = useState(false);
     const [loading, setLoading] = useState<'apply' | 'confirm' | null>(null);

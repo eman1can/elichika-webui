@@ -2,7 +2,6 @@ import { useState } from 'react';
 import CardSelect from './CardSelect';
 import { SuitThumbnail } from './Thumbnail';
 import type { SuitEntry } from './types';
-import { callBuilder } from './builderApi';
 import { unfoldSelected } from './utils';
 import { useBuilderStore, selectSuits } from './store';
 
@@ -14,10 +13,11 @@ function removeDisabled(suits: SuitEntry[], ids: number[]): number[] {
 }
 
 export default function SuitSelectModal() {
-    const modal      = useBuilderStore(s => s.modal);
-    const suits      = useBuilderStore(selectSuits).data;
-    const closeModal = useBuilderStore(s => s.closeModal);
-    const refetch    = useBuilderStore(s => s.refetch);
+    const modal       = useBuilderStore(s => s.modal);
+    const suits       = useBuilderStore(selectSuits).data;
+    const closeModal  = useBuilderStore(s => s.closeModal);
+    const refetch     = useBuilderStore(s => s.refetch);
+    const callBuilder = useBuilderStore(s => s.callBuilder);
 
     const [selected, setSelected] = useState<string | null>(null);
 

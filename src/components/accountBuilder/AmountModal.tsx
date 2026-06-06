@@ -9,14 +9,14 @@ import Box from '@mui/material/Box';
 import CircularProgress from '@mui/material/CircularProgress';
 import Alert from '@mui/material/Alert';
 import NumberField from '../NumberField';
-import { callBuilder } from './builderApi';
 import { useBuilderStore, selectUserInfo } from './store';
 
 export default function AmountModal() {
-    const modal    = useBuilderStore(s => s.modal);
-    const userInfo = useBuilderStore(selectUserInfo).data;
-    const closeModal = useBuilderStore(s => s.closeModal);
-    const refetch    = useBuilderStore(s => s.refetch);
+    const modal       = useBuilderStore(s => s.modal);
+    const userInfo    = useBuilderStore(selectUserInfo).data;
+    const closeModal  = useBuilderStore(s => s.closeModal);
+    const refetch     = useBuilderStore(s => s.refetch);
+    const callBuilder = useBuilderStore(s => s.callBuilder);
 
     const [amount, setAmount]   = useState(0);
     const [loading, setLoading] = useState<'apply' | 'confirm' | null>(null);

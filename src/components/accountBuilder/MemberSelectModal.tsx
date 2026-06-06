@@ -5,7 +5,6 @@ import MemberSelect from './MemberSelect';
 import { MemberThumbnail } from './Thumbnail';
 import type { MemberEntry } from './types';
 import { unfoldSelected } from './utils';
-import { callBuilder } from './builderApi';
 import { useBuilderStore, selectMembers } from './store';
 
 function memberDisabled(endpoint: string, member: MemberEntry) {
@@ -24,10 +23,11 @@ function removeDisabled(endpoint: string, members: MemberEntry[], ids: number[])
 }
 
 export default function MemberSelectModal() {
-    const modal      = useBuilderStore(s => s.modal);
-    const members    = useBuilderStore(selectMembers).data;
-    const closeModal = useBuilderStore(s => s.closeModal);
-    const refetch    = useBuilderStore(s => s.refetch);
+    const modal       = useBuilderStore(s => s.modal);
+    const members     = useBuilderStore(selectMembers).data;
+    const closeModal  = useBuilderStore(s => s.closeModal);
+    const refetch     = useBuilderStore(s => s.refetch);
+    const callBuilder = useBuilderStore(s => s.callBuilder);
 
     const [selected, setSelected] = useState<string | null>(null);
 

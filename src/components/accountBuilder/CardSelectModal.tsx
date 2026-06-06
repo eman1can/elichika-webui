@@ -2,7 +2,6 @@ import { useState } from 'react';
 import CardSelect from './CardSelect';
 import { CardThumbnail } from './Thumbnail';
 import type { CardEntry } from './types';
-import { callBuilder } from './builderApi';
 import { unfoldSelected } from './utils';
 import { useBuilderStore, selectCards } from './store';
 
@@ -22,10 +21,11 @@ function removeDisabled(endpoint: string, cards: CardEntry[], ids: number[]): nu
 }
 
 export default function CardSelectModal() {
-    const modal      = useBuilderStore(s => s.modal);
-    const cards      = useBuilderStore(selectCards).data;
-    const closeModal = useBuilderStore(s => s.closeModal);
-    const refetch    = useBuilderStore(s => s.refetch);
+    const modal       = useBuilderStore(s => s.modal);
+    const cards       = useBuilderStore(selectCards).data;
+    const closeModal  = useBuilderStore(s => s.closeModal);
+    const refetch     = useBuilderStore(s => s.refetch);
+    const callBuilder = useBuilderStore(s => s.callBuilder);
 
     const [selected, setSelected] = useState<string | null>(null);
 
